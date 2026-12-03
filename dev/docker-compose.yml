@@ -161,6 +161,7 @@ services:
       - wordpress:/var/www/html
       - ..:/var/www/html/wp-content/plugins/invoiceninja
       - ./mu-plugins:/var/www/html/wp-content/mu-plugins
+      - ./cli-php.ini:/usr/local/etc/php/conf.d/zz-invoiceninja-cli.ini:ro
     entrypoint: ["wp"]
     command: ["--info"]
 
