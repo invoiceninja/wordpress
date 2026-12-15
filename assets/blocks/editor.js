@@ -122,6 +122,7 @@
 				{ value: 'button', label: __( 'Button', 'invoiceninja' ) },
 			], onChange: ( v ) => set( { style: v } ), __nextHasNoMarginBottom: true } ) : null,
 			a.mode !== 'link' ? h( ToggleControl, { label: __( 'Balance due panel', 'invoiceninja' ), help: __( 'What the unpaid invoices add up to, with a Pay button.', 'invoiceninja' ), checked: a.balance !== false, onChange: ( v ) => set( { balance: v } ), __nextHasNoMarginBottom: true } ) : null,
+			a.mode !== 'link' ? h( ToggleControl, { label: __( 'Billing portal button', 'invoiceninja' ), help: __( 'Opens Invoice Ninja’s client portal. Changing or cancelling a plan still opens it.', 'invoiceninja' ), checked: a.portalButton !== false, onChange: ( v ) => set( { portalButton: v } ), __nextHasNoMarginBottom: true } ) : null,
 			a.mode !== 'link' ? [ [ 'invoices', __( 'Invoices', 'invoiceninja' ) ], [ 'quotes', __( 'Quotes', 'invoiceninja' ) ], [ 'payments', __( 'Payments', 'invoiceninja' ) ], [ 'credits', __( 'Credits', 'invoiceninja' ) ], [ 'subscriptions', __( 'Subscriptions', 'invoiceninja' ) ] ].map( ( [ key, label ] ) => h( ToggleControl, {
 				key, label, checked: ( a.tabs || [] ).includes( key ), __nextHasNoMarginBottom: true,
 				onChange: ( on ) => set( { tabs: on ? ( a.tabs || [] ).concat( [ key ] ) : ( a.tabs || [] ).filter( ( x ) => x !== key ) } ),

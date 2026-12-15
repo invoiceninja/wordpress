@@ -52,7 +52,7 @@
 				setText( r.autoreply_text || '' );
 				setEnabled( !! r.enabled );
 			} ).catch( ( e ) => setError( errorText( e ) ) );
-			api( '/admin/products' ).then( ( rows ) => setProducts( Array.isArray( rows ) ? rows : [] ) ).catch( () => setProducts( [] ) );
+			api( '/admin/products?hidden=1' ).then( ( rows ) => setProducts( Array.isArray( rows ) ? rows : [] ) ).catch( () => setProducts( [] ) );
 			loadPages().then( setPages ).catch( () => setPages( [] ) );
 		}, [] );
 		if ( error && ! s ) {
@@ -123,9 +123,9 @@
 			list.length ? h( 'div', { id: 'in-qf-products', className: 'in-check-grid in-picker__grid' + ( list.length > 30 ? ' is-long' : '' ) },
 				visible.map( ( p ) => h( 'label', { key: p.id, className: 'in-check' },
 					h( 'input', { type: 'checkbox', checked: chosen.includes( p.id ), onChange: ( e ) => setChosen( e.target.checked ? chosen.concat( [ p.id ] ) : chosen.filter( ( id ) => id !== p.id ) ) } ),
-					h( 'span', { className: 'in-check__inline' }, p.title ) ) ),
+					h( 'span', { className: 'in-check__inline' }, p.title, p.hidden ? [ ' ', h( 'span', { className: 'in-muted' }, __( '(quote only: hidden from the shop)', 'invoiceninja' ) ) ] : null ) ) ),
 				! visible.length ? h( 'p', { className: 'in-muted' }, __( 'No products match.', 'invoiceninja' ) ) : null ) : null,
-			h( 'p', { className: 'description' }, __( 'The default list for forms that don’t choose their own products. “Not sure yet” is always offered too.', 'invoiceninja' ) ) );
+			h( 'p', { className: 'description' }, __( 'The default list for forms that don’t choose their own products. “Not sure yet” is always offered too. To quote for a product without selling it in the shop, hide it from the site under Products and choose it here.', 'invoiceninja' ) ) );
 
 		const keep = parseInt( s.retention_days, 10 ) || 0;
 		const keepOptions = RETENTION.includes( keep ) ? RETENTION : RETENTION.concat( [ keep ] ).sort( ( a, b ) => a - b );

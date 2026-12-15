@@ -96,7 +96,7 @@ final class Account {
 	/**
 	 * Account block, or its Portal Link variation.
 	 *
-	 * @param array<string, mixed> $a mode (account or link), label, style (link or button), class, tabs, balance.
+	 * @param array<string, mixed> $a mode (account or link), label, style (link or button), class, tabs, balance, portalButton.
 	 */
 	public function render( array $a ): string {
 		$mode = (string) ( $a['mode'] ?? 'account' );
@@ -117,13 +117,24 @@ final class Account {
 		$wanted = is_string( $wanted ) ? explode( ',', $wanted ) : (array) $wanted;
 		$tabs   = array_values( array_intersect( self::TABS, array_map( static fn( $tab ): string => trim( (string) $tab ), $wanted ) ) );
 		// The Balance due panel is on unless turned off (balance: false, or balance="0" in a shortcode).
-		$balance = ! in_array( $a['balance'] ?? true, array( false, 0, '0', 'no', 'off', '' ), true );
+		$balance = self::on( $a['balance'] ?? true );
+		// Likewise the Billing portal button (portalButton: false, or portal_button="0").
+		$portal = self::on( $a['portalButton'] ?? ( $a['portal_button'] ?? true ) );
 		// Where to go once the email is confirmed (e.g. back to a product), on this site only.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a link; nothing changes.
 		$back = ConfirmEmail::back( (string) ( $a['return'] ?? ( isset( $_GET['invoiceninja_return'] ) && is_string( $_GET['invoiceninja_return'] ) ? esc_url_raw( wp_unslash( $_GET['invoiceninja_return'] ) ) : '' ) ) );
-		return '<div class="invoiceninja-account" data-invoiceninja-account data-tabs="' . esc_attr( implode( ',', $tabs ? $tabs : self::TABS ) ) . '" data-balance="' . ( $balance ? '1' : '0' ) . '"' . ( '' !== $back ? ' data-return="' . esc_url( $back ) . '"' : '' ) . ' data-invoiceninja-store>'
+		return '<div class="invoiceninja-account" data-invoiceninja-account data-tabs="' . esc_attr( implode( ',', $tabs ? $tabs : self::TABS ) ) . '" data-balance="' . ( $balance ? '1' : '0' ) . '" data-portal="' . ( $portal ? '1' : '0' ) . '"' . ( '' !== $back ? ' data-return="' . esc_url( $back ) . '"' : '' ) . ' data-invoiceninja-store>'
 			. '<noscript><p>' . esc_html__( 'Your account needs JavaScript.', 'invoiceninja' ) . '</p></noscript>'
 			. '<p class="invoiceninja-loading">' . esc_html__( 'Loading your account…', 'invoiceninja' ) . '</p></div>';
+	}
+
+	/**
+	 * Whether an on/off attribute is on: false from a block, "0", "no" or "off" from a shortcode.
+	 *
+	 * @param mixed $value Attribute.
+	 */
+	public static function on( mixed $value ): bool {
+		return ! in_array( $value, array( false, 0, '0', 'no', 'off', '' ), true );
 	}
 
 	/**

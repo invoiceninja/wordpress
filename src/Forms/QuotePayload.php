@@ -93,7 +93,7 @@ final class QuotePayload {
 			/* translators: %s: phone number */
 			$lines[] = sprintf( __( 'Phone: %s', 'invoiceninja' ), $fields['phone'] );
 		}
-		if ( FormConfig::NOT_SURE === ( $fields['product'] ?? '' ) ) {
+		if ( in_array( FormConfig::NOT_SURE, FormConfig::chosen( (string) ( $fields['product'] ?? '' ) ), true ) ) {
 			$lines[] = __( 'Product: Not sure yet', 'invoiceninja' );
 		}
 		if ( '' !== ( $fields['quantity'] ?? '' ) && ! $on_line ) {
@@ -121,22 +121,25 @@ final class QuotePayload {
 	 * @param string                                                     $client_id     Client id.
 	 * @param string                                                     $public_notes  The requester's message.
 	 * @param string                                                     $private_notes Notes with the marker.
-	 * @param array{product_key: string, notes?: string, price: float, quantity?: int}|null $product The chosen product (prices from our synced copy, never the browser) and the quantity asked for.
+	 * @param list<array{product_key: string, notes?: string, price: float, quantity?: int}> $products The chosen products (prices from our synced copy, never the browser), each with the quantity asked for.
 	 * @param list<string>                                               $tag_ids       Existing tag ids (empty: no tags sent).
 	 * @return array<string, mixed>
 	 */
-	public static function quoteBody( string $client_id, string $public_notes, string $private_notes, ?array $product, array $tag_ids ): array {
+	public static function quoteBody( string $client_id, string $public_notes, string $private_notes, array $products, array $tag_ids ): array {
 		$body = array(
 			'client_id'     => $client_id,
 			'public_notes'  => $public_notes,
 			'private_notes' => $private_notes,
 			'line_items'    => array(),
 		);
-		if ( null !== $product && '' !== $product['product_key'] ) {
+		foreach ( $products as $product ) {
+			if ( ! is_array( $product ) || '' === (string) ( $product['product_key'] ?? '' ) ) {
+				continue;
+			}
 			$body['line_items'][] = array(
-				'product_key' => $product['product_key'],
+				'product_key' => (string) $product['product_key'],
 				'notes'       => (string) ( $product['notes'] ?? '' ),
-				'cost'        => round( (float) $product['price'], 6 ),
+				'cost'        => round( (float) ( $product['price'] ?? 0 ), 6 ),
 				'quantity'    => max( 1, (int) ( $product['quantity'] ?? 1 ) ),
 			);
 		}

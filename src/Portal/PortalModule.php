@@ -58,8 +58,10 @@ final class PortalModule implements Module {
 	public function defaults( array $defaults ): array {
 		return $defaults + array(
 			'customers' => array(
-				'sync'  => 'purchase',
-				'roles' => 'customer,subscriber',
+				'sync'          => 'purchase',
+				'roles'         => 'customer,subscriber',
+				// Roles whose emails count as confirmed without the email code.
+				'trusted_roles' => '',
 			),
 		);
 	}

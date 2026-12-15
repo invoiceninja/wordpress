@@ -43,7 +43,7 @@ class UserDataTest extends TestCase
             unset( $this->meta[ $id ][ $key ] );
             return $had;
         } );
-        Functions\when( 'get_userdata' )->alias( fn( $id ) => 7 === (int) $id ? (object) [ 'ID' => 7, 'user_email' => 'jo@example.com' ] : false );
+        Functions\when( 'get_userdata' )->alias( fn( $id ) => 7 === (int) $id ? (object) [ 'ID' => 7, 'user_email' => 'jo@example.com', 'roles' => [ 'subscriber' ] ] : false );
         global $wpdb;
         $test = $this;
         $wpdb = new class( $test ) {

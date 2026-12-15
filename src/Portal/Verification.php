@@ -64,6 +64,10 @@ final class Verification {
 			&& hash_equals( UserData::get( $user_id, self::EMAIL ), $this->hash( (string) $user->user_email ) );
 		if ( $verified ) {
 			UserData::adopt( $user_id, array( self::AT, self::EMAIL, self::HOW ) );
+		} else {
+			// Roles whose emails this site already checks (single sign-on, a membership plugin):
+			// always confirmed, including users who join later and after an email change.
+			$verified = self::trusted( (array) $user->roles, (string) $this->plugin->options->setting( 'customers.trusted_roles' ) );
 		}
 		/**
 		 * Whether a user's email counts as verified (e.g. a membership plugin that already
@@ -74,6 +78,17 @@ final class Verification {
 		 * @param int  $user_id  User id.
 		 */
 		return (bool) apply_filters( 'invoiceninja_user_email_verified', $verified, $user_id );
+	}
+
+	/**
+	 * Whether any of a user's roles is one whose emails count as confirmed.
+	 *
+	 * @param array<mixed> $roles   The user's roles.
+	 * @param string       $trusted customers.trusted_roles: comma-separated roles.
+	 */
+	public static function trusted( array $roles, string $trusted ): bool {
+		$list = array_filter( array_map( 'sanitize_key', explode( ',', $trusted ) ) );
+		return (bool) array_intersect( $list, array_map( 'strval', $roles ) );
 	}
 
 	/**

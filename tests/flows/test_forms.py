@@ -239,6 +239,45 @@ def product_chips_quantity_and_needed_by():
 
 
 @test
+def several_products_and_quote_only_products():
+    forms_ready()
+    post = wp_eval("$p = get_posts(array('post_type' => InvoiceNinja\\Catalog\\ProductSync::POST_TYPE, 'post_status' => 'any', 'meta_key' => 'product_id', 'meta_value' => 'P2', 'fields' => 'ids')); echo (int) $p[0];").strip()
+    visibility = "(new InvoiceNinja\\Catalog\\Visibility())->%s(" + post + ");"
+    wp_eval(visibility % 'hide')
+    page = wp('post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Quote several',
+              '--post_name=quote-form-several', '--post_content=<!-- wp:invoiceninja/quote-form {"productMultiple":true} /-->', '--porcelain')
+    try:
+        _, _, html = Browser().get('/quote-form-several/')
+        boxes = re.findall(r'<input type="checkbox"[^>]*name="product"[^>]*>', html)
+        check(len(boxes) == 3 and all('data-multiple' in b for b in boxes), 'a checkbox per answer, P2 included although hidden from the shop', boxes)
+        check('<select' not in html and 'type="radio"' not in html, 'no single-choice controls')
+
+        b = admin()
+        _, plain = b.api('GET', '/admin/products')
+        _, quotable = b.api('GET', '/admin/products?hidden=1')
+        check('P2' not in [p['id'] for p in plain], 'shop pickers leave the hidden product out', plain)
+        check([p['hidden'] for p in quotable if p['id'] == 'P2'] == [True], 'quote pickers offer it, flagged', quotable)
+
+        form = token(productMultiple=True, showQuantity=True)
+        status, r = submit(Browser(), form, email='several@example.com', product=['P1', 'P2', 'P9'])
+        check(status == 422 and 'product' in r['errors'], 'only the listed products', r)
+        status, r = submit(Browser(), form, email='several@example.com', product=['P1', 'P2'], quantity='5')
+        check(status == 200 and r['ok'], 'several products accepted', r)
+        saved = lead('several@example.com')
+        check(saved['fields']['product'] == 'P1,P2' and ', ' in saved['fields']['product_title'], 'both stored with the lead', saved['fields'])
+        run_job(saved['id'])
+        q = mock_quotes()[0]
+        check(len(q['line_items']) == 2, 'a quote line per product, the hidden one too', q['line_items'])
+        check('Quantity requested: 5' in q['private_notes'], 'with several lines the quantity goes in the notes', q['private_notes'])
+
+        status, r = submit(Browser(), token(), email='single@example.com', product=['P1', 'P2'])
+        check(status == 422 and 'product' in r['errors'], 'a one-answer form refuses several', r)
+    finally:
+        wp('post', 'delete', page, '--force')
+        wp_eval(visibility % 'show')
+
+
+@test
 def invoice_ninja_down_queues_the_lead_and_the_retry_creates_it_once():
     forms_ready()
     option('in_mock_mode', 'down')

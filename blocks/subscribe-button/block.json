@@ -4,7 +4,7 @@
 	"name": "invoiceninja/subscribe-button",
 	"title": "Subscribe Button",
 	"category": "invoiceninja",
-	"description": "A button that starts one Invoice Ninja subscription. Logged-in customers with a confirmed email arrive already signed in.",
+	"description": "A button that starts one Invoice Ninja subscription (Payment Link). Logged-in customers with a confirmed email arrive already signed in.",
 	"icon": "update",
 	"keywords": [
 		"subscription",

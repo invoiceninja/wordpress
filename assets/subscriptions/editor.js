@@ -55,7 +55,7 @@
 			return h( PanelBody, { title: __( 'Plans', 'invoiceninja' ) },
 				h( TextControl, {
 					label: __( 'Subscription ids, separated by commas', 'invoiceninja' ),
-					help: __( 'No subscriptions to choose from yet: sync them in Settings → Subscriptions, or type their Invoice Ninja ids.', 'invoiceninja' ),
+					help: __( 'No subscriptions to choose from yet: create Payment Links in Invoice Ninja and sync them in Settings → Subscriptions, or type their Invoice Ninja ids.', 'invoiceninja' ),
 					value: a.ids,
 					onChange: ( v ) => set( { ids: v } ),
 					__nextHasNoMarginBottom: true,
@@ -122,7 +122,14 @@
 					__nextHasNoMarginBottom: true,
 				} ),
 				h( TextControl, { label: __( 'Button text', 'invoiceninja' ), value: a.buttonLabel, placeholder: __( 'Subscribe', 'invoiceninja' ), onChange: ( v ) => set( { buttonLabel: v } ), __nextHasNoMarginBottom: true } ),
-				h( ToggleControl, { label: __( 'Show free trials', 'invoiceninja' ), checked: !! a.showTrial, onChange: ( v ) => set( { showTrial: v } ), __nextHasNoMarginBottom: true } ) ),
+				h( ToggleControl, { label: __( 'Show free trials', 'invoiceninja' ), checked: !! a.showTrial, onChange: ( v ) => set( { showTrial: v } ), __nextHasNoMarginBottom: true } ),
+				h( ToggleControl, {
+					label: __( 'Show the saving on the toggle', 'invoiceninja' ),
+					help: __( 'Such as “2 months free” next to Yearly. Each plan still shows what it saves.', 'invoiceninja' ),
+					checked: a.showSavingsHint !== false,
+					onChange: ( v ) => set( { showSavingsHint: v } ),
+					__nextHasNoMarginBottom: true,
+				} ) ),
 		];
 	}
 

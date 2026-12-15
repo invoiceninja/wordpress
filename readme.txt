@@ -23,7 +23,7 @@ Your products, prices and stock come from Invoice Ninja. Every order becomes an 
 * **Reliable orders:** never a duplicate invoice, even when Invoice Ninja is slow; orders placed while it's down are saved and sent once it's back.
 * **Customer account:** invoices, quotes, payments, credits and subscriptions on your own site, with Pay and PDF links. The billing portal only opens for customers who confirmed their email.
 * **Quote Request Form:** requests become draft quotes with tags. Requests are queued while Invoice Ninja is down, and spam protection is built in.
-* **Subscriptions:** Pricing Table and Subscribe Button blocks, lifecycle hooks, and a signed provisioning relay for hosting or memberships.
+* **Subscriptions:** Pricing Table and Subscribe Button blocks for your Invoice Ninja Payment Links, lifecycle hooks, and a signed provisioning relay for hosting or memberships.
 * **WooCommerce invoicing:** WooCommerce stays the store and Invoice Ninja becomes the ledger. Orders become invoices and payments, refunds are mirrored, and older orders can be backfilled.
 * **Built for real sites:** cache-friendly, with nothing loaded on pages without our blocks. HPOS and multisite ready, with status checks in Site Health and WP-CLI commands.
 * **Private by design:** encrypted tokens, a staging pause, portal links never printed into pages, and personal-data exporters and erasers.
@@ -99,6 +99,16 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 10. The setup wizard tests the connection step by step.
 
 == Changelog ==
+
+= 2.3.0 =
+* New: the Quote Request Form can take several products in one request (Allow several products in the block). Each product chosen becomes a line on the quote.
+* New: quote for products without selling them. A product hidden from the site can still be offered in a Quote Request Form, so people can ask for a quote but can't buy it in the shop.
+* New: Settings → Customers → Confirmed emails. Users in the roles you choose skip the email code, including users who join later. Use it when your site already checks emails, for example through single sign-on.
+* New: the Account block can hide its Billing portal button.
+* New: the Pricing Table can hide the saving on its Monthly / Yearly toggle.
+* Improved: subscriptions are also called by Invoice Ninja's name for them, Payment Links.
+* Fix: a free plan in the Pricing Table no longer turns "1 month free" on the toggle into a percentage.
+* Fix: a plan without a yearly version at the start of the Pricing Table no longer gives both toggle buttons the same label.
 
 = 2.2.0 =
 * New: a redesigned checkout on one page. Numbered steps fold into a summary as you go, the order summary sits beside them (collapsible on phones), the email code has six boxes with Resend and Use a different email, and the Pay button shows the amount.

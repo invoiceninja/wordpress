@@ -42,6 +42,11 @@
 				}
 				return;
 			}
+			if ( input.type === 'checkbox' && input.hasAttribute( 'data-multiple' ) ) {
+				// Several products: the chosen ones as a list (an empty list when none).
+				data[ input.name ] = ( data[ input.name ] || [] ).concat( input.checked ? [ input.value ] : [] );
+				return;
+			}
 			data[ input.name ] = input.type === 'checkbox' ? input.checked : input.value;
 		} );
 		return data;

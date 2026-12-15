@@ -230,6 +230,24 @@ namespace InvoiceNinja\Tests\V2 {
             $this->assertTrue( ( new Verification( $this->plugin ) )->isVerified( 7 ) );
         }
 
+        public function testOnlyTheChosenRolesCountAsConfirmed()
+        {
+            $this->assertTrue( Verification::trusted( [ 'subscriber' ], 'customer, subscriber' ) );
+            $this->assertFalse( Verification::trusted( [ 'subscriber' ], 'customer' ) );
+            $this->assertFalse( Verification::trusted( [ 'subscriber' ], '' ), 'nothing trusted by default' );
+            $this->assertFalse( Verification::trusted( [], 'subscriber' ) );
+            $this->assertFalse( ( new Verification( $this->plugin ) )->isVerified( 7 ), 'an unconfirmed user stays unconfirmed' );
+        }
+
+        public function testAccountOptionsTurnOffFromABlockOrAShortcode()
+        {
+            $this->assertTrue( Account::on( true ) );
+            $this->assertTrue( Account::on( '1' ) );
+            foreach ( [ false, 0, '0', 'no', 'off', '' ] as $off ) {
+                $this->assertFalse( Account::on( $off ) );
+            }
+        }
+
         // ---------- A9: Pay Invoice ----------
 
         private function payInvoice( array $params ): \WP_REST_Response

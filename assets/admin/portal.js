@@ -16,7 +16,7 @@
 	const key = ( roles ) => roles.slice().sort().join( ',' );
 
 	function Customers() {
-		const saved = ( boot.settings && boot.settings.customers ) || { sync: 'purchase', roles: 'customer,subscriber' };
+		const saved = ( boot.settings && boot.settings.customers ) || { sync: 'purchase', roles: 'customer,subscriber', trusted_roles: '' };
 		const known = ROLES.map( ( r ) => r.id );
 		const [ s, setS ] = useState( saved );
 		const [ savedRoles, setSavedRoles ] = useState( key( split( saved.roles ) ) );
@@ -51,6 +51,9 @@
 			setBusy( '' );
 		};
 		const toggleRole = ( id, on ) => setS( Object.assign( {}, s, { roles: ( on ? chosen.concat( [ id ] ) : chosen.filter( ( r ) => r !== id ) ).join( ',' ) } ) );
+		// Roles whose emails count as confirmed: only administrators can change them.
+		const trusted = split( s.trusted_roles );
+		const toggleTrusted = ( id, on ) => setS( Object.assign( {}, s, { trusted_roles: ( on ? trusted.concat( [ id ] ) : trusted.filter( ( r ) => r !== id ) ).join( ',' ) } ) );
 		const row = ( label, control ) => h( 'tr', null, h( 'th', { scope: 'row' }, label ), h( 'td', null, control ) );
 		const statusText = ( m ) => ( m && m.error ? h( 'span', { className: 'in-error-text' }, m.error ) : m );
 
@@ -135,7 +138,15 @@
 					adminChosen ? h( 'div', { className: 'notice notice-warning inline' }, h( 'p', null,
 						h( 'strong', null, __( 'Administrators become clients too.', 'invoiceninja' ) ), ' ',
 						__( 'Untick Administrator unless the people who run this site also buy from it.', 'invoiceninja' ) ) ) : null,
-					noRoles ? h( 'p', { className: 'in-error-text' }, __( 'Choose at least one role.', 'invoiceninja' ) ) : null ) ) ) ),
+					noRoles ? h( 'p', { className: 'in-error-text' }, __( 'Choose at least one role.', 'invoiceninja' ) ) : null ) ),
+				row( __( 'Confirmed emails', 'invoiceninja' ), h( 'fieldset', { disabled: ! boot.can.manageSite },
+					h( 'legend', { className: 'in-legend' }, __( 'Users with these roles skip the email code: their emails count as confirmed, now and when they join later.', 'invoiceninja' ) ),
+					h( 'div', { className: 'in-check-grid' }, ROLES.map( ( r ) => h( 'label', { key: r.id, className: 'in-check' },
+						h( 'input', { type: 'checkbox', checked: trusted.includes( r.id ), onChange: ( e ) => toggleTrusted( r.id, e.target.checked ) } ),
+						h( 'span', { className: 'in-check__inline' }, r.name ) ) ) ),
+					h( 'p', { className: 'in-muted' }, boot.can.manageSite
+						? __( 'Only choose a role if your site checks its emails, for example through single sign-on or a membership plugin that confirms emails. Anyone who can register with someone else’s email would otherwise see that customer’s invoices.', 'invoiceninja' )
+						: __( 'Only site administrators can change this.', 'invoiceninja' ) ) ) ) ) ),
 			h( 'p', { className: 'in-row' },
 				h( Button, { primary: true, busy: busy === 'save', disabled: noRoles, onClick: save }, __( 'Save changes', 'invoiceninja' ) ),
 				h( 'span', { role: 'status' }, statusText( saveMessage ) ) ),
@@ -149,7 +160,7 @@
 						__( 'For users in the saved roles who aren’t Invoice Ninja clients yet. Existing clients are matched by email and never changed. Runs in the background.', 'invoiceninja' ),
 						exportControl ),
 					boot.can.manageSite ? tool( 'verify', __( 'Mark emails as confirmed', 'invoiceninja' ),
-						__( 'Customers confirm their email once before the billing portal and payment links open. If a role’s emails were already checked at sign-up, skip that step for everyone in it.', 'invoiceninja' ),
+						__( 'Customers confirm their email once before the billing portal and payment links open. Skips that step for everyone in a role now; users who join later still confirm, unless the role is under Confirmed emails above.', 'invoiceninja' ),
 						h( 'span', { className: 'in-row' },
 							h( 'label', { htmlFor: 'in-verify-role' }, __( 'Role', 'invoiceninja' ) ),
 							h( 'select', { id: 'in-verify-role', value: role, onChange: ( e ) => setRole( e.target.value ) },

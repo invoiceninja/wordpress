@@ -69,6 +69,33 @@ class FormsTest extends TestCase
         $this->assertSame( [ 'privacy' => true ], $ok['consents'], 'no terms page, so no terms consent' );
     }
 
+    public function testOneProductUnlessTheFormTakesSeveral()
+    {
+        $base   = [ 'email' => 'a@b.co', 'first_name' => 'A', 'message' => 'Hi' ];
+        $single = FormConfig::fromAttributes( [ 'products' => [ 'P1', 'P2' ] ] );
+        $this->assertFalse( $single['multiple'] );
+        $this->assertSame( 'P1', FormConfig::validate( $single, $base + [ 'product' => 'P1' ] )['values']['product'] );
+        $this->assertArrayHasKey( 'product', FormConfig::validate( $single, $base + [ 'product' => [ 'P1', 'P2' ] ] )['errors'], 'one answer only' );
+
+        $multi = FormConfig::fromAttributes( [ 'products' => [ 'P1', 'P2' ], 'productMultiple' => true, 'requireProduct' => true ] );
+        $this->assertTrue( $multi['multiple'] );
+        $ok = FormConfig::validate( $multi, $base + [ 'product' => [ 'P2', 'P1', 'P2', '' ] ] );
+        $this->assertSame( [], $ok['errors'] );
+        $this->assertSame( 'P2,P1', $ok['values']['product'], 'in the order chosen, without repeats' );
+        $this->assertSame( [ 'P2', 'P1' ], FormConfig::chosen( $ok['values']['product'] ) );
+        $this->assertSame( 'P1', FormConfig::validate( $multi, $base + [ 'product' => 'P1' ] )['values']['product'], 'a single value still counts' );
+        $this->assertArrayHasKey( 'product', FormConfig::validate( $multi, $base + [ 'product' => [ 'P1', 'P9' ] ] )['errors'], 'only the listed products' );
+        $this->assertArrayHasKey( 'product', FormConfig::validate( $multi, $base + [ 'product' => [] ] )['errors'], 'required' );
+    }
+
+    public function testEachChosenProductBecomesALineAndNotSureGoesInTheNotes()
+    {
+        $body = QuotePayload::quoteBody( 'C1', '', 'Ref: x', [ [ 'product_key' => 'A', 'price' => 1.0 ], [ 'product_key' => '', 'price' => 2.0 ], [ 'product_key' => 'B', 'price' => 3.0 ] ], [] );
+        $this->assertSame( [ 'A', 'B' ], array_column( $body['line_items'], 'product_key' ) );
+        $notes = QuotePayload::privateNotes( 'm', [ 'product' => 'P1,' . FormConfig::NOT_SURE ], [], 'shop.example.com' );
+        $this->assertStringContainsString( 'Product: Not sure yet', $notes );
+    }
+
     public function testHiddenFieldsAreIgnoredAndLongValuesRefused()
     {
         $config = FormConfig::fromAttributes( [ 'showPhone' => false ] );
@@ -96,13 +123,13 @@ class FormsTest extends TestCase
 
     public function testQuoteBodyHasTheLineItemAndTagsOnlyWhenThereAreSome()
     {
-        $body = QuotePayload::quoteBody( 'C1', 'Message', 'Ref: x', [ 'product_key' => 'Widget', 'notes' => 'n', 'price' => 10.5 ], [ 'T1', 'T1', 'T2' ] );
+        $body = QuotePayload::quoteBody( 'C1', 'Message', 'Ref: x', [ [ 'product_key' => 'Widget', 'notes' => 'n', 'price' => 10.5 ] ], [ 'T1', 'T1', 'T2' ] );
         $this->assertSame( 'C1', $body['client_id'] );
         $this->assertSame( 'Message', $body['public_notes'] );
         $this->assertSame( [ [ 'product_key' => 'Widget', 'notes' => 'n', 'cost' => 10.5, 'quantity' => 1 ] ], $body['line_items'] );
         $this->assertSame( [ 'T1', 'T2' ], $body['tags'] );
 
-        $bare = QuotePayload::quoteBody( 'C1', '', 'Ref: x', null, [] );
+        $bare = QuotePayload::quoteBody( 'C1', '', 'Ref: x', [], [] );
         $this->assertSame( [], $bare['line_items'] );
         $this->assertArrayNotHasKey( 'tags', $bare, 'sending tags replaces the list, so none are sent when there are none' );
     }
@@ -176,7 +203,7 @@ class FormsTest extends TestCase
 
     public function testTheQuantityGoesOnTheLineAndTheDateInThePrivateNotes()
     {
-        $body = QuotePayload::quoteBody( 'C1', '', 'Ref: x', [ 'product_key' => 'Widget', 'price' => 10.0, 'quantity' => 24 ], [] );
+        $body = QuotePayload::quoteBody( 'C1', '', 'Ref: x', [ [ 'product_key' => 'Widget', 'price' => 10.0, 'quantity' => 24 ] ], [] );
         $this->assertSame( 24, $body['line_items'][0]['quantity'] );
         $this->assertArrayNotHasKey( 'due_date', $body, "a quote's due date is when it expires" );
 

@@ -204,24 +204,24 @@ final class QuoteCreator {
 	 * @throws ApiException When it failed.
 	 */
 	private function createQuote( HttpClient $client, array $lead, string $client_id, string $marker ): array {
-		$fields  = (array) $lead['fields'];
-		$product = null;
-		$chosen  = (string) ( $fields['product'] ?? '' );
-		if ( '' !== $chosen && FormConfig::NOT_SURE !== $chosen ) {
-			$info = $this->plugin->cart->product( $chosen );
-			if ( null !== $info ) {
-				$product = array(
+		$fields   = (array) $lead['fields'];
+		$products = array();
+		foreach ( FormConfig::chosen( (string) ( $fields['product'] ?? '' ) ) as $chosen ) {
+			$info = FormConfig::NOT_SURE === $chosen ? null : $this->plugin->cart->quotable( $chosen );
+			if ( null !== $info && '' !== $info['product_key'] ) {
+				$products[] = array(
 					'product_key' => $info['product_key'],
 					'notes'       => $info['notes'],
 					'price'       => $info['price'],
 				);
 			}
 		}
-		// The quantity asked for becomes the line's quantity; without a line it goes in the notes.
+		// The quantity asked for becomes the line's quantity when there is one line; otherwise
+		// (no product, or several) it goes in the notes.
 		$quantity = FormConfig::quantity( (string) ( $fields['quantity'] ?? '' ) );
-		$on_line  = null !== $product && '' !== $product['product_key'] && null !== $quantity;
+		$on_line  = 1 === count( $products ) && null !== $quantity;
 		if ( $on_line ) {
-			$product['quantity'] = $quantity;
+			$products[0]['quantity'] = $quantity;
 		}
 		$state = $this->plugin->state->get();
 		/**
@@ -234,7 +234,7 @@ final class QuoteCreator {
 		$names   = QuotePayload::tagNames( (array) apply_filters( 'invoiceninja_quote_tags', QuotePayload::tagNames( (string) $this->plugin->options->setting( 'forms.tags' ) ), $lead ) );
 		$tag_ids = $this->tags->ids( $client, $names, (string) ( $state['version'] ?? '' ) );
 		$notes   = QuotePayload::privateNotes( $marker, $fields, (array) $lead['consents'], (string) wp_parse_url( (string) home_url(), PHP_URL_HOST ), $on_line );
-		$body    = QuotePayload::quoteBody( $client_id, (string) ( $fields['message'] ?? '' ), $notes, $product, $tag_ids );
+		$body    = QuotePayload::quoteBody( $client_id, (string) ( $fields['message'] ?? '' ), $notes, $products, $tag_ids );
 		/**
 		 * The body of the draft quote created for a lead.
 		 *

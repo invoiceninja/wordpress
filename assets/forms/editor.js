@@ -13,7 +13,7 @@
 	}
 
 	const { createElement: h, useEffect, useState } = wp.element;
-	const { __ } = wp.i18n;
+	const { __, sprintf } = wp.i18n;
 	const { PanelBody, ToggleControl, SelectControl, TextControl, CheckboxControl, Spinner, Notice } = wp.components;
 	const boot = window.invoiceNinjaFormsEditor || { defaultProducts: [] };
 
@@ -24,7 +24,7 @@
 			if ( productsCache ) {
 				return;
 			}
-			wp.apiFetch( { path: '/invoiceninja/v1/admin/products' } ).then( ( rows ) => {
+			wp.apiFetch( { path: '/invoiceninja/v1/admin/products?hidden=1' } ).then( ( rows ) => {
 				productsCache = Array.isArray( rows ) ? rows : [];
 				setList( productsCache );
 			} ).catch( () => setList( [] ) );
@@ -48,13 +48,14 @@
 		return h( 'fieldset', { className: 'invoiceninja-product-picker' },
 			h( 'legend', null, __( 'Products people can choose', 'invoiceninja' ) ),
 			h( 'p', { className: 'components-base-control__help' }, chosen.length
-				? __( '“Not sure yet” is always offered too.', 'invoiceninja' )
+				? __( '“Not sure yet” is always offered too. Products hidden from the site can be offered here: people can ask for a quote but can’t buy them in the shop.', 'invoiceninja' )
 				: ( boot.defaultProducts && boot.defaultProducts.length
 					? __( 'None chosen: the products from Settings → Forms are offered.', 'invoiceninja' )
 					: __( 'None chosen: the product question is hidden.', 'invoiceninja' ) ) ),
 			list.map( ( p ) => h( CheckboxControl, {
 				key: p.id,
-				label: p.title,
+				/* translators: %s: product name */
+				label: p.hidden ? sprintf( __( '%s (quote only: hidden from the shop)', 'invoiceninja' ), p.title ) : p.title,
 				checked: chosen.includes( p.id ),
 				onChange: ( on ) => onChange( on ? chosen.concat( [ p.id ] ) : chosen.filter( ( id ) => id !== p.id ) ),
 				__nextHasNoMarginBottom: true,
@@ -80,7 +81,7 @@
 		[ 'LastName', __( 'Last name', 'invoiceninja' ) ],
 		[ 'Phone', __( 'Phone', 'invoiceninja' ) ],
 		[ 'Product', __( 'Product', 'invoiceninja' ) ],
-		[ 'Quantity', __( 'Quantity', 'invoiceninja' ), __( 'A whole number. With a product chosen it becomes the quote line’s quantity; otherwise it goes in the quote’s private notes.', 'invoiceninja' ) ],
+		[ 'Quantity', __( 'Quantity', 'invoiceninja' ), __( 'A whole number. With one product chosen it becomes the quote line’s quantity; otherwise it goes in the quote’s private notes.', 'invoiceninja' ) ],
 		[ 'NeededBy', __( 'Needed by (date)', 'invoiceninja' ), __( 'Goes in the quote’s private notes. The quote’s own due date is when it expires, so it is left alone.', 'invoiceninja' ) ],
 		[ 'Message', __( 'Message', 'invoiceninja' ) ],
 	];
@@ -102,7 +103,8 @@
 				} ) : null ) ) ),
 		h( PanelBody, { key: 'products', title: __( 'Products', 'invoiceninja' ), initialOpen: false },
 			a.showProduct ? [
-				h( SelectControl, {
+				// Several products always show as buttons (checkboxes).
+				a.productMultiple ? null : h( SelectControl, {
 					key: 'display',
 					label: __( 'Show the choices as', 'invoiceninja' ),
 					value: a.productDisplay || 'auto',
@@ -112,6 +114,14 @@
 						{ value: 'dropdown', label: __( 'Dropdown', 'invoiceninja' ) },
 					],
 					onChange: ( v ) => set( { productDisplay: v } ),
+					__nextHasNoMarginBottom: true,
+				} ),
+				h( ToggleControl, {
+					key: 'multiple',
+					label: __( 'Allow several products', 'invoiceninja' ),
+					help: __( 'Checkboxes instead of one choice. Each product chosen becomes a line on the quote.', 'invoiceninja' ),
+					checked: !! a.productMultiple,
+					onChange: ( v ) => set( { productMultiple: v } ),
 					__nextHasNoMarginBottom: true,
 				} ),
 				h( ProductPicker, { key: 'picker', value: a.products, onChange: ( v ) => set( { products: v } ) } ),

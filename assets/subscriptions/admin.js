@@ -109,7 +109,7 @@
 		const rows = data.items.filter( ( i ) => showHidden || ! i.hidden ).sort( ( a, b ) => ( a.hidden ? 1 : 0 ) - ( b.hidden ? 1 : 0 ) );
 		return h( Fragment, null,
 			h( 'h2', null, __( 'Subscriptions', 'invoiceninja' ) ),
-			h( 'p', { className: 'in-muted' }, __( 'Sell your Invoice Ninja subscriptions with the Pricing Table and Subscribe Button blocks. Send a subscription’s purchases to this site to get lifecycle events (purchased, trial, plan changed, paid, cancelled, suspended, resumed) and, optionally, signed updates for your provisioning system.', 'invoiceninja' ) ),
+			h( 'p', { className: 'in-muted' }, __( 'Sell your Invoice Ninja subscriptions (called Payment Links in Invoice Ninja) with the Pricing Table and Subscribe Button blocks. Send a subscription’s purchases to this site to get lifecycle events (purchased, trial, plan changed, paid, cancelled, suspended, resumed) and, optionally, signed updates for your provisioning system.', 'invoiceninja' ) ),
 			! data.enabled ? h( Notice, { type: 'warning' }, __( 'The Subscriptions feature is off. Turn it on under Features on the Home screen to show the blocks.', 'invoiceninja' ) ) : null,
 			! data.connected ? h( Notice, { type: 'warning' }, __( 'Connect Invoice Ninja first.', 'invoiceninja' ) ) : null,
 			data.connected && ! data.writes_allowed ? h( Notice, { type: 'warning' }, __( 'This site looks like a copy, so it may not change your subscriptions in Invoice Ninja. Allow orders from this site in Status → Tools first.', 'invoiceninja' ) ) : null,
@@ -121,7 +121,7 @@
 				canAct ? h( Button, { busy: busy === 'sync', disabled: ! data.connected, onClick: () => act( 'sync', '/admin/subscriptions/sync' ) }, __( 'Sync now', 'invoiceninja' ) ) : null,
 				h( 'span', { className: 'in-muted' }, data.synced_at ? sprintf( /* translators: %s: date and time */ __( 'Last synced %s', 'invoiceninja' ), new Date( data.synced_at * 1000 ).toLocaleString() ) : __( 'Not synced yet.', 'invoiceninja' ) ),
 				data.error ? h( 'span', { className: 'in-muted' }, data.error ) : null ),
-			data.items.length ? h( 'p', { className: 'in-muted' }, __( 'Every subscription in Invoice Ninja is listed here. Hide the ones this site shouldn’t offer: they stay in Invoice Ninja, and blocks and the block editor leave them out.', 'invoiceninja' ) ) : null,
+			data.items.length ? h( 'p', { className: 'in-muted' }, __( 'Every Payment Link in Invoice Ninja is listed here. Hide the ones this site shouldn’t offer: they stay in Invoice Ninja, and blocks and the block editor leave them out.', 'invoiceninja' ) ) : null,
 			hiddenCount ? h( 'p', null, h( 'label', { className: 'in-check' },
 				h( 'input', { type: 'checkbox', checked: showHidden, onChange: ( e ) => setShowHidden( e.target.checked ) } ),
 				h( 'span', null, sprintf( /* translators: %d: number of subscriptions */ __( 'Show hidden subscriptions (%d)', 'invoiceninja' ), hiddenCount ) ) ) ) : null,
@@ -132,7 +132,7 @@
 					h( 'th', { scope: 'col' }, __( 'Purchases', 'invoiceninja' ) ),
 					h( 'th', { scope: 'col' }, __( 'Provisioning URL (optional)', 'invoiceninja' ) ) ) ),
 				h( 'tbody', null, rows.map( ( item ) => h( SubscriptionRow, { key: item.id, item, canAct, onChange: setData, onNote: setNote } ) ) ) )
-				: h( 'p', null, data.items.length ? __( 'Every subscription is hidden from this site.', 'invoiceninja' ) : __( 'No subscriptions in Invoice Ninja yet. Create one under Settings → Subscriptions there, then sync.', 'invoiceninja' ) ),
+				: h( 'p', null, data.items.length ? __( 'Every subscription is hidden from this site.', 'invoiceninja' ) : __( 'No Payment Links in Invoice Ninja yet. Create one under Settings → Payment Links there, then sync.', 'invoiceninja' ) ),
 			h( 'p', { className: 'description' }, __( 'Buttons link to the standard purchase page, where eligibility rules apply. Invoice Ninja’s newer “v3” purchase links skip them.', 'invoiceninja' ) ),
 
 			h( 'h2', null, __( 'Unpaid subscriptions', 'invoiceninja' ) ),

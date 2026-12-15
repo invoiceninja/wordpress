@@ -265,7 +265,7 @@
 			me.email ? el( 'p', { class: 'invoiceninja-account__who' },
 				fmt( t.signedInAs, me.email ),
 				me.logoutUrl ? [ ' ', el( 'a', { href: me.logoutUrl, text: t.signOut } ) ] : null ) : null,
-			linked ? el( 'a', { class: 'wp-element-button invoiceninja-account__portal', href: me.portalUrl, target: '_blank', rel: 'noopener' },
+			linked && root.getAttribute( 'data-portal' ) !== '0' ? el( 'a', { class: 'wp-element-button invoiceninja-account__portal', href: me.portalUrl, target: '_blank', rel: 'noopener' },
 				t.billingPortal, el( 'span', { 'aria-hidden': 'true', text: ' ↗' } ), sr( ' ' + t.opensNewTab ) ) : null );
 
 		// Balance due: what the unpaid invoices add up to, and the way to pay them.

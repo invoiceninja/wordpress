@@ -145,12 +145,24 @@ final class QuoteForm {
 			if ( 'product' === $name ) {
 				$options = array();
 				foreach ( $config['products'] as $product_id ) {
-					$info = $this->plugin->cart->product( $product_id );
+					$info = $this->plugin->cart->quotable( $product_id );
 					if ( null !== $info ) {
 						$options[ $product_id ] = (string) $info['title'];
 					}
 				}
 				$options[ FormConfig::NOT_SURE ] = __( 'Not sure yet', 'invoiceninja' );
+				if ( $config['multiple'] ) {
+					// Checkboxes drawn as chips: any number can be chosen, so none is required on its own.
+					$chips = '';
+					$n     = 0;
+					foreach ( $options as $value => $title ) {
+						$chip_id = 0 === $n++ ? $id : $id . '-' . $n;
+						$chips  .= '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="checkbox" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" data-multiple aria-describedby="' . esc_attr( $id . '-error' ) . '"><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>';
+					}
+					$hint              = '<span class="invoiceninja-muted"> ' . esc_html__( '(choose any)', 'invoiceninja' ) . '</span>';
+					$rendered[ $name ] = '<fieldset class="' . $class . ' invoiceninja-choice" data-field="product"' . ( $field['required'] ? ' aria-required="true"' : '' ) . '><legend class="invoiceninja-choice__legend">' . esc_html( $labels[ $name ] ) . ( $field['required'] ? $hint : $optional ) . '</legend><div class="invoiceninja-chips">' . $chips . '</div>' . $error . '</fieldset>';
+					continue;
+				}
 				if ( self::useChips( (string) ( $attributes['productDisplay'] ?? 'auto' ), count( $options ) ) ) {
 					// A radio group drawn as chips: works without JavaScript and with arrow keys.
 					$chips = '';
@@ -358,8 +370,12 @@ final class QuoteForm {
 		// real person isn't turned away, but held: nothing goes to Invoice Ninja and no email is sent.
 		$busy = $site > self::PER_SITE_HOUR;
 		if ( '' !== $values['product'] ) {
-			$info                    = FormConfig::NOT_SURE === $values['product'] ? null : $this->plugin->cart->product( $values['product'] );
-			$values['product_title'] = FormConfig::NOT_SURE === $values['product'] ? __( 'Not sure yet', 'invoiceninja' ) : ( null !== $info ? $info['title'] : $values['product'] );
+			$titles = array();
+			foreach ( FormConfig::chosen( $values['product'] ) as $chosen ) {
+				$info     = FormConfig::NOT_SURE === $chosen ? null : $this->plugin->cart->quotable( $chosen );
+				$titles[] = FormConfig::NOT_SURE === $chosen ? __( 'Not sure yet', 'invoiceninja' ) : ( null !== $info ? $info['title'] : $chosen );
+			}
+			$values['product_title'] = implode( ', ', $titles );
 		}
 		$consents = array();
 		foreach ( $result['consents'] as $which => $agreed ) {

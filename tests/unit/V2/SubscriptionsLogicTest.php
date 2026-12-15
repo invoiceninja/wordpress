@@ -125,6 +125,38 @@ class SubscriptionsLogicTest extends TestCase
         $this->assertSame( '', Blocks::toggleHint( [] ) );
     }
 
+    public function testAFreePairDoesNotTurnMonthsFreeIntoAPercentage()
+    {
+        $free_m  = [ 'id' => 'FM', 'price' => 0, 'frequency_id' => 5, 'currency_id' => '1' ];
+        $free_y  = [ 'id' => 'FY', 'price' => 0, 'frequency_id' => 10, 'currency_id' => '1' ];
+        $solo_m  = [ 'id' => 'SM', 'price' => 100, 'frequency_id' => 5, 'currency_id' => '1' ];
+        $solo_y  = [ 'id' => 'SY', 'price' => 1100, 'frequency_id' => 10, 'currency_id' => '1' ];
+        $group_m = [ 'id' => 'GM', 'price' => 200, 'frequency_id' => 5, 'currency_id' => '1' ];
+        $group_y = [ 'id' => 'GY', 'price' => 2200, 'frequency_id' => 10, 'currency_id' => '1' ];
+
+        $saved = Blocks::pairSavings( [ [ $free_m, $free_y ], [ $solo_m, $solo_y ], [ $group_m, $group_y ] ], '1' );
+        $this->assertSame( [ 1, 2 ], array_keys( $saved ), 'the free pair is left out' );
+        $this->assertSame( 100.0, $saved[1]['amount'] );
+        $this->assertSame( 200.0, $saved[2]['amount'] );
+        $this->assertSame( '1 month free', Blocks::toggleHint( array_values( $saved ) ) );
+
+        $unpaired = Blocks::pairSavings( [ [ $free_m, null ], [ $solo_m, $solo_y ] ], '1' );
+        $this->assertSame( '1 month free', Blocks::toggleHint( array_values( $unpaired ) ) );
+
+        $other = Blocks::pairSavings( [ [ $solo_m, $solo_y ] ], '2' );
+        $this->assertSame( [ null ], $other, 'priced in another currency: no saving shown' );
+    }
+
+    public function testTheTogglePeriodsComeFromTheFirstPairedPlan()
+    {
+        $free    = [ 'id' => 'F', 'price' => 0, 'frequency_id' => 10 ];
+        $monthly = [ 'id' => 'M', 'price' => 10, 'frequency_id' => 5 ];
+        $yearly  = [ 'id' => 'Y', 'price' => 100, 'frequency_id' => 10 ];
+
+        $this->assertSame( [ $monthly, $yearly ], Blocks::togglePair( [ [ $free, null ], [ $monthly, $yearly ] ] ) );
+        $this->assertNull( Blocks::togglePair( [ [ $free, null ], [ $monthly, null ] ] ), 'no pairs, no toggle' );
+    }
+
     public function testAccountRowsMapStatusesAndLinks()
     {
         $subs      = [ 'S1' => [ 'name' => 'Pro', 'allow_plan_changes' => true, 'allow_cancellation' => false ] ];

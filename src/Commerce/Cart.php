@@ -297,8 +297,36 @@ final class Cart {
 	 * @return array{post_id: int, title: string, product_key: string, notes: string, price: float, max: int, tax: array<string, mixed>}|null
 	 */
 	public function product( string $product ): ?array {
+		return $this->lookup( $product, false );
+	}
+
+	/**
+	 * A product a Quote Request Form may offer: a published one, or one an admin hid from
+	 * the site (hidden from the shop, still quoted for when a form chooses it).
+	 *
+	 * @param string $product Invoice Ninja product id.
+	 * @return array{post_id: int, title: string, product_key: string, notes: string, price: float, max: int, tax: array<string, mixed>}|null
+	 */
+	public function quotable( string $product ): ?array {
+		return $this->lookup( $product, true );
+	}
+
+	/**
+	 * A synced product's price and limits.
+	 *
+	 * @param string $product Invoice Ninja product id.
+	 * @param bool   $hidden  Whether a product hidden from the site counts too.
+	 * @return array{post_id: int, title: string, product_key: string, notes: string, price: float, max: int, tax: array<string, mixed>}|null
+	 */
+	private function lookup( string $product, bool $hidden ): ?array {
 		$map = $this->mapping->find( 'product', $product );
-		if ( null === $map || 'publish' !== get_post_status( $map['wp_id'] ) || post_password_required( $map['wp_id'] ) ) {
+		if ( null === $map || post_password_required( $map['wp_id'] ) ) {
+			return null;
+		}
+		$status = get_post_status( $map['wp_id'] );
+		// A hidden product remembers the status it gets back when shown: only one that would be
+		// published (not archived or deleted in Invoice Ninja) can be quoted for.
+		if ( 'publish' !== $status && ! ( $hidden && 'draft' === $status && 'publish' === (string) get_post_meta( $map['wp_id'], \InvoiceNinja\Catalog\ProductSync::HIDDEN_META, true ) ) ) {
 			return null;
 		}
 		$post_id = $map['wp_id'];

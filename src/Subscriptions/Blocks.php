@@ -165,6 +165,44 @@ final class Blocks {
 	}
 
 	/**
+	 * The saving of each paired plan, by position, for the toggle hint and the cards. A pair
+	 * where both plans are free is left out: it has nothing to save, so it mustn't turn
+	 * "1 month free" into a percentage. Savings are shown in the company's currency, so only
+	 * plans priced in it get one.
+	 *
+	 * @param list<array{0: array<string, mixed>, 1: array<string, mixed>|null}> $plans   Each plan with its pair.
+	 * @param string                                                             $company The company's currency id.
+	 * @return array<int, array{yearly_id: string, amount: float, months: int, percent: float}|null>
+	 */
+	public static function pairSavings( array $plans, string $company ): array {
+		$saved = array();
+		foreach ( $plans as $i => [ $base, $alt ] ) {
+			if ( null === $alt || ( (float) ( $base['price'] ?? 0 ) <= 0 && (float) ( $alt['price'] ?? 0 ) <= 0 ) ) {
+				continue;
+			}
+			$cur         = (string) ( $base['currency_id'] ?? '' );
+			$saved[ $i ] = '' === $cur || '' === $company || $cur === $company ? self::savings( $base, $alt ) : null;
+		}
+		return $saved;
+	}
+
+	/**
+	 * The plans whose periods label the toggle: the first plan that has a pair, so an unpaired
+	 * plan (often a free one) at the start of the table doesn't name both buttons.
+	 *
+	 * @param list<array{0: array<string, mixed>, 1: array<string, mixed>|null}> $plans Each plan with its pair.
+	 * @return array{0: array<string, mixed>, 1: array<string, mixed>}|null
+	 */
+	public static function togglePair( array $plans ): ?array {
+		foreach ( $plans as [ $base, $alt ] ) {
+			if ( null !== $alt ) {
+				return array( $base, $alt );
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * The hint on the Yearly toggle: "N months free" when every pair saves the same whole number
 	 * of monthly payments, otherwise "save up to N%" (rounded down, so never more than the
 	 * best saving), and '' when nothing is saved.
@@ -190,7 +228,7 @@ final class Blocks {
 	/**
 	 * Pricing Table.
 	 *
-	 * @param array<string, mixed> $a ids ("a,b"), yearly ("a:x" pairs), highlight, buttonLabel, showTrial, planDetails.
+	 * @param array<string, mixed> $a ids ("a,b"), yearly ("a:x" pairs), highlight, buttonLabel, showTrial, showSavingsHint, planDetails.
 	 */
 	public function pricingTable( array $a ): string {
 		$ids   = self::ids( $a['ids'] ?? '' );
@@ -220,25 +258,17 @@ final class Blocks {
 				: '<div class="invoiceninja-pricing invoiceninja-empty"><p>' . esc_html__( 'Plans are not available right now. Please check back soon.', 'invoiceninja' ) . '</p></div>';
 		}
 		$this->enqueue();
-		$toggle  = array_filter( array_column( $plans, 1 ) );
+		$toggle  = self::togglePair( $plans );
 		$label   = sanitize_text_field( (string) ( $a['buttonLabel'] ?? '' ) );
 		$trial   = (bool) ( $a['showTrial'] ?? true );
 		$hl      = Events::cleanId( $a['highlight'] ?? '' );
 		$details = self::details( $a['planDetails'] ?? array() );
-		// Savings are shown in the company's currency, so only for plans priced in it.
-		$company = (string) ( $this->plugin->state->get()['company']['currency_id'] ?? '' );
-		$saved   = array();
-		foreach ( $plans as $i => [ $base, $alt ] ) {
-			if ( null !== $alt ) {
-				$cur         = (string) ( $base['currency_id'] ?? '' );
-				$saved[ $i ] = '' === $cur || '' === $company || $cur === $company ? self::savings( $base, $alt ) : null;
-			}
-		}
-		$html = '';
-		if ( $toggle ) {
-			$first = $plans[0][0];
-			$alt   = reset( $toggle );
-			$hint  = self::toggleHint( array_values( $saved ) );
+		$saved   = self::pairSavings( $plans, (string) ( $this->plugin->state->get()['company']['currency_id'] ?? '' ) );
+		$html    = '';
+		if ( null !== $toggle ) {
+			[ $first, $alt ] = $toggle;
+			$hint            = (bool) ( $a['showSavingsHint'] ?? true ) ? self::toggleHint( array_values( $saved ) ) : '';
+
 			$html .= '<div class="invoiceninja-pricing__toggle" role="group" aria-label="' . esc_attr__( 'Billing period', 'invoiceninja' ) . '" hidden data-invoiceninja-toggle>';
 			foreach ( array(
 				'base' => (int) $first['frequency_id'],

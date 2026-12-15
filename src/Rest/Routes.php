@@ -464,37 +464,43 @@ final class Routes {
 	/**
 	 * GET /admin/products — synced products for the block editor's product picker (not those hidden from the site).
 	 */
-	public function adminProducts(): \WP_REST_Response {
-		$posts = get_posts(
-			array(
-				'post_type'   => \InvoiceNinja\Catalog\ProductSync::POST_TYPE,
-				'post_status' => array( 'publish', 'draft' ),
-				'numberposts' => 500, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_numberposts -- admin-only picker list.
-				// Products hidden from the site aren't offered.
-				'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- admin-only picker list.
-					array(
-						'key'     => \InvoiceNinja\Catalog\ProductSync::HIDDEN_META,
-						'compare' => 'NOT EXISTS',
-					),
+	public function adminProducts( \WP_REST_Request $request ): \WP_REST_Response {
+		$args = array(
+			'post_type'   => \InvoiceNinja\Catalog\ProductSync::POST_TYPE,
+			'post_status' => array( 'publish', 'draft' ),
+			'numberposts' => 500, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_numberposts -- admin-only picker list.
+			'orderby'     => 'title',
+			'order'       => 'ASC',
+		);
+		// Products hidden from the site aren't offered, except to quote forms (?hidden=1),
+		// which can still quote for them; they come flagged.
+		$with_hidden = (bool) $request->get_param( 'hidden' );
+		if ( ! $with_hidden ) {
+			$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- admin-only picker list.
+				array(
+					'key'     => \InvoiceNinja\Catalog\ProductSync::HIDDEN_META,
+					'compare' => 'NOT EXISTS',
 				),
-				'orderby'     => 'title',
-				'order'       => 'ASC',
-			)
-		);
-		return new \WP_REST_Response(
-			array_values(
-				array_filter(
-					array_map(
-						static fn( \WP_Post $p ): array => array(
-							'id'    => (string) get_post_meta( $p->ID, 'product_id', true ),
-							'title' => html_entity_decode( wp_strip_all_tags( get_the_title( $p ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
-						),
-						$posts
-					),
-					static fn( array $p ): bool => '' !== $p['id']
-				)
-			)
-		);
+			);
+		}
+		$rows = array();
+		foreach ( get_posts( $args ) as $p ) {
+			$id     = (string) get_post_meta( $p->ID, 'product_id', true );
+			$hidden = \InvoiceNinja\Catalog\Visibility::hidden( $p->ID );
+			// A hidden product Invoice Ninja archived or deleted can't be quoted for either.
+			if ( '' === $id || ( $hidden && 'publish' !== (string) get_post_meta( $p->ID, \InvoiceNinja\Catalog\ProductSync::HIDDEN_META, true ) ) ) {
+				continue;
+			}
+			$row = array(
+				'id'    => $id,
+				'title' => html_entity_decode( wp_strip_all_tags( get_the_title( $p ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			);
+			if ( $with_hidden ) {
+				$row['hidden'] = $hidden;
+			}
+			$rows[] = $row;
+		}
+		return new \WP_REST_Response( $rows );
 	}
 
 	/**
@@ -762,6 +768,20 @@ final class Routes {
 		}
 		if ( ! current_user_can( 'manage_options' ) && ( isset( $changes['delete_data_on_uninstall'] ) || isset( $changes['email'] ) || isset( $changes['notifications']['recipients'] ) ) ) {
 			return $this->error( 'forbidden', __( 'Only site administrators can change email addresses or uninstall settings.', 'invoiceninja' ), 403 );
+		}
+		if ( isset( $changes['customers']['trusted_roles'] ) ) {
+			$roles = array_values( array_unique( array_filter( array_map( 'sanitize_key', explode( ',', (string) $changes['customers']['trusted_roles'] ) ) ) ) );
+			foreach ( $roles as $role ) {
+				if ( ! get_role( $role ) ) {
+					/* translators: %s: role */
+					return $this->error( 'invalid_role', sprintf( __( 'Unknown role: %s.', 'invoiceninja' ), $role ), 400 );
+				}
+			}
+			$changes['customers']['trusted_roles'] = implode( ',', $roles );
+			// Trusting a role opens its users' invoices without the email code: administrators only.
+			if ( ! current_user_can( 'manage_options' ) && $changes['customers']['trusted_roles'] !== (string) $this->plugin->options->setting( 'customers.trusted_roles' ) ) {
+				return $this->error( 'forbidden', __( 'Only site administrators can choose which roles’ emails are confirmed.', 'invoiceninja' ), 403 );
+			}
 		}
 		$saved = $this->plugin->options->saveSettings( $changes );
 		if ( 'debug' === ( $changes['log_level'] ?? '' ) ) {

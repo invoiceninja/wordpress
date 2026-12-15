@@ -56,11 +56,11 @@ final class FormConfig {
 
 	/**
 	 * The form's config from block attributes (camelCase: showPhone, requirePhone, showQuantity,
-	 * showNeededBy, products, privacyPage, requirePrivacy, termsPage, requireTerms).
+	 * showNeededBy, products, productMultiple, privacyPage, requirePrivacy, termsPage, requireTerms).
 	 *
 	 * @param array<string, mixed> $attributes       Block or shortcode attributes.
 	 * @param list<string>         $default_products Products offered when the block chooses none.
-	 * @return array{fields: array<string, array{show: bool, required: bool}>, products: list<string>, privacy: array{page: int, required: bool}, terms: array{page: int, required: bool}}
+	 * @return array{fields: array<string, array{show: bool, required: bool}>, products: list<string>, multiple: bool, privacy: array{page: int, required: bool}, terms: array{page: int, required: bool}}
 	 */
 	public static function fromAttributes( array $attributes, array $default_products = array() ): array {
 		$fields = array();
@@ -95,6 +95,8 @@ final class FormConfig {
 		return array(
 			'fields'   => $fields,
 			'products' => $products,
+			// Several products can be chosen (checkboxes) rather than one.
+			'multiple' => self::bool( $attributes['productMultiple'] ?? false ),
 			'privacy'  => $consent( 'privacy', true ),
 			'terms'    => $consent( 'terms', false ),
 		);
@@ -186,6 +188,17 @@ final class FormConfig {
 			unset( $unused );
 			$field = (array) ( $config['fields'][ $name ] ?? array() );
 			$raw   = $input[ $name ] ?? '';
+			if ( 'product' === $name ) {
+				$values[ $name ] = '';
+				if ( ! empty( $field['show'] ) ) {
+					[ $chosen, $error ] = self::products( $config, $raw, ! empty( $field['required'] ) );
+					$values[ $name ]    = implode( ',', $chosen );
+					if ( '' !== $error ) {
+						$errors[ $name ] = $error;
+					}
+				}
+				continue;
+			}
 			$value = is_scalar( $raw ) ? trim( (string) $raw ) : '';
 			$value = 'message' === $name ? sanitize_textarea_field( $value ) : sanitize_text_field( $value );
 			if ( empty( $field['show'] ) ) {
@@ -199,8 +212,6 @@ final class FormConfig {
 				$errors[ $name ] = self::requiredMessage( $name );
 			} elseif ( 'email' === $name && ! is_email( $value ) ) {
 				$errors[ $name ] = __( 'Enter an email address like name@example.com.', 'invoiceninja' );
-			} elseif ( 'product' === $name && '' !== $value && self::NOT_SURE !== $value && ! in_array( $value, (array) ( $config['products'] ?? array() ), true ) ) {
-				$errors[ $name ] = __( 'Choose one of the listed options.', 'invoiceninja' );
 			} elseif ( 'phone' === $name && '' !== $value && ! preg_match( '/^[0-9+().\/\s-]{3,40}$/', $value ) ) {
 				$errors[ $name ] = __( 'Enter a phone number using digits, spaces and + ( ) - only.', 'invoiceninja' );
 			} elseif ( 'quantity' === $name && '' !== $value && null === self::quantity( $value ) ) {
@@ -232,6 +243,51 @@ final class FormConfig {
 			'consents' => $consents,
 			'errors'   => $errors,
 		);
+	}
+
+	/**
+	 * The products chosen: one answer, or with "multiple" any number of them, each one of
+	 * the form's products or "Not sure yet".
+	 *
+	 * @param array<string, mixed> $config   Config.
+	 * @param mixed                $raw      Submitted value: a string, or a list of them.
+	 * @param bool                 $required Whether an answer is needed.
+	 * @return array{0: list<string>, 1: string} The chosen ids and an error, or ''.
+	 */
+	private static function products( array $config, mixed $raw, bool $required ): array {
+		$multiple = ! empty( $config['multiple'] );
+		$list     = is_array( $raw ) ? array_values( $raw ) : array( $raw );
+		$allowed  = array_map( 'strval', (array) ( $config['products'] ?? array() ) );
+		$chosen   = array();
+		$invalid  = ! $multiple && count( $list ) > 1;
+		foreach ( $list as $one ) {
+			$one = is_scalar( $one ) ? trim( sanitize_text_field( (string) $one ) ) : '';
+			if ( '' === $one ) {
+				continue;
+			}
+			if ( self::NOT_SURE !== $one && ! in_array( $one, $allowed, true ) ) {
+				$invalid = true;
+			} elseif ( ! in_array( $one, $chosen, true ) ) {
+				$chosen[] = $one;
+			}
+		}
+		if ( $invalid ) {
+			return array( array(), $multiple ? __( 'Choose from the listed options.', 'invoiceninja' ) : __( 'Choose one of the listed options.', 'invoiceninja' ) );
+		}
+		if ( ! $chosen && $required ) {
+			return array( array(), self::requiredMessage( 'product' ) );
+		}
+		return array( $chosen, '' );
+	}
+
+	/**
+	 * The product ids in a lead's product value ("a,b", or one id from before forms took several).
+	 *
+	 * @param string $value Value.
+	 * @return list<string>
+	 */
+	public static function chosen( string $value ): array {
+		return array_values( array_filter( array_map( 'trim', explode( ',', $value ) ), static fn( string $id ): bool => '' !== $id ) );
 	}
 
 	/**
