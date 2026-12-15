@@ -4,7 +4,7 @@ Tags: invoice, billing, payments, quotes, subscriptions
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.2.0
+Stable tag: 2.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -102,7 +102,7 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 = 2.3.0 =
 * New: the Quote Request Form can take several products in one request (Allow several products in the block). Each product chosen becomes a line on the quote.
-* New: quote for products without selling them. A product hidden from the site can still be offered in a Quote Request Form, so people can ask for a quote but can't buy it in the shop.
+* New: quote for products without selling them. A product hidden from the site can still be offered in a Quote Request Form, so people can ask for a quote but can't buy it in the shop. If a form already listed a product you've since hidden, it's offered in that form again: remove it from the form's products to stop.
 * New: Settings → Customers → Confirmed emails. Users in the roles you choose skip the email code, including users who join later. Use it when your site already checks emails, for example through single sign-on.
 * New: the Account block can hide its Billing portal button.
 * New: the Pricing Table can hide the saving on its Monthly / Yearly toggle.
