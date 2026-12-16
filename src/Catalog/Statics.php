@@ -145,6 +145,22 @@ final class Statics {
 	}
 
 	/**
+	 * A price for a pricing table: like money(), but a whole amount drops its decimals
+	 * ($100, not $100.00). Amounts with cents keep them all ($9.50).
+	 *
+	 * @param float $amount Amount.
+	 */
+	public function price( float $amount ): string {
+		if ( abs( $amount - round( $amount ) ) >= 0.005 ) {
+			return $this->money( $amount );
+		}
+		$format = $this->format();
+		return $format['currency']
+			? Money::format( round( $amount ), array( 'precision' => 0 ) + $format['currency'], $format['country'] )
+			: number_format_i18n( round( $amount ), 0 );
+	}
+
+	/**
 	 * The company currency code (for orders), or an empty string.
 	 */
 	public function currencyCode(): string {

@@ -104,6 +104,20 @@ ul.invoiceninja-plan__perks { padding-block-start: 0.75rem; border-block-start: 
 	.invoiceninja-plan__body > * + * { margin-block-start: 0.75rem; }
 	.invoiceninja-plan__body > :empty { margin-block-start: 0; }
 }
+/* The comparison table under the cards: perks down the side, a check or a cross per plan.
+   It scrolls sideways on a narrow screen rather than squeezing the columns. */
+.invoiceninja-pricing__compare { margin-block-start: var(--invoiceninja-gap); overflow-x: auto; }
+.invoiceninja-pricing__compare:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.invoiceninja-pricing__compare table { inline-size: 100%; border-collapse: collapse; margin: 0; }
+.invoiceninja-pricing__compare th,
+.invoiceninja-pricing__compare td { padding: 0.6rem 0.75rem; border: 0; border-block-end: 1px solid var(--invoiceninja-border); text-align: center; vertical-align: middle; }
+.invoiceninja-pricing__compare tbody th { text-align: start; font-weight: normal; }
+.invoiceninja-pricing__compare thead th { font-weight: 700; }
+.invoiceninja-pricing__compare .is-featured { background: var(--invoiceninja-surface); }
+.invoiceninja-pricing__compare [hidden] { display: none; }
+.invoiceninja-compare__mark { display: inline-block; vertical-align: middle; }
+.invoiceninja-compare__mark.is-no { color: var(--invoiceninja-muted); }
+
 .invoiceninja-subscribe-block { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
 
 .invoiceninja-subreturn { max-inline-size: 40rem; margin: 3rem auto; text-align: center; }

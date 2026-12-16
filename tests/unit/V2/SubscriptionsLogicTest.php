@@ -157,6 +157,37 @@ class SubscriptionsLogicTest extends TestCase
         $this->assertNull( Blocks::togglePair( [ [ $free, null ], [ $monthly, null ] ] ), 'no pairs, no toggle' );
     }
 
+    public function testHidingOtherPlansUsesTheV2PurchasePage()
+    {
+        $page = 'https://in.test/client/subscriptions/S1/purchase';
+        $this->assertSame( $page, Redirects::purchasePage( $page, false ) );
+        $this->assertSame( $page . '/v2', Redirects::purchasePage( $page, true ) );
+        $this->assertSame( $page . '/v2', Redirects::purchasePage( $page . '/', true ) );
+        $this->assertSame( $page . '/v2?locale=de', Redirects::purchasePage( $page . '?locale=de', true ), 'the query string stays' );
+        $odd = 'https://in.test/somewhere/else';
+        $this->assertSame( $odd, Redirects::purchasePage( $odd, true ), 'only a page it knows is changed' );
+    }
+
+    public function testTheComparisonTableHasEachPerkOnceWithACheckOrACross()
+    {
+        $html = Blocks::comparison( [
+            [ 'featured' => false, 'base' => [ 'Free', [ 'Forum' ] ], 'alt' => null ],
+            [ 'featured' => true, 'base' => [ 'Solo - Monthly', [ 'forum', 'Courses' ] ], 'alt' => [ 'Solo - Annual', [ 'forum', 'Courses', 'Coaching' ] ] ],
+        ] );
+        preg_match_all( '#<th scope="row">(.*?)</th>#', $html, $rows );
+        $this->assertSame( [ 'Forum', 'Courses', 'Coaching' ], $rows[1] );
+        $this->assertStringContainsString( '<th scope="col" class="is-featured"><span data-period="base">Solo - Monthly</span><span data-period="alt" hidden>Solo - Annual</span></th>', $html, 'names that differ by period are toggled' );
+        $this->assertStringContainsString( '<th scope="col">Free</th>', $html );
+        preg_match( '#<th scope="row">Coaching</th>(.*?)</tr>#', $html, $coaching );
+        $this->assertStringContainsString( 'Not included', $coaching[1] );
+        $this->assertMatchesRegularExpression( '#<span data-period="alt" hidden>.*>Included<#', $coaching[1], 'only the annual period includes it' );
+        $this->assertSame( '', Blocks::comparison( [ [ 'featured' => false, 'base' => [ 'A', [] ], 'alt' => null ] ] ), 'no perks, no table' );
+
+        $digits = Blocks::comparison( [ [ 'featured' => false, 'base' => [ 'Pro', [ '100' ] ], 'alt' => null ] ] );
+        $this->assertStringContainsString( '>Included<', $digits, 'a perk made of digits still matches its plan' );
+        $this->assertStringNotContainsString( 'Not included', $digits );
+    }
+
     public function testAccountRowsMapStatusesAndLinks()
     {
         $subs      = [ 'S1' => [ 'name' => 'Pro', 'allow_plan_changes' => true, 'allow_cancellation' => false ] ];

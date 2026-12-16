@@ -241,7 +241,7 @@
 		const [ modules, setModules ] = useState( ( boot.settings && boot.settings.modules ) || {} );
 		const [ message, setMessage ] = useState( '' );
 		const list = [
-			[ 'store', __( 'Store', 'invoiceninja' ), __( 'Products, cart, checkout and Order Status.', 'invoiceninja' ) ],
+			[ 'store', __( 'Store', 'invoiceninja' ), __( 'Products, cart, checkout and Order Status. Also keeps products in sync for the Quote Request Form.', 'invoiceninja' ) ],
 			[ 'account', __( 'Customer account', 'invoiceninja' ), __( 'Invoices, quotes, payments and the billing portal for customers.', 'invoiceninja' ) ],
 			[ 'quote_form', __( 'Quote Request Form', 'invoiceninja' ), __( 'Requests become draft quotes in Invoice Ninja.', 'invoiceninja' ) ],
 			[ 'subs', __( 'Subscriptions', 'invoiceninja' ), __( 'Pricing tables and subscribe buttons for your Invoice Ninja subscriptions.', 'invoiceninja' ) ],
@@ -263,6 +263,8 @@
 				h( 'label', { className: 'in-check' },
 					h( 'input', { type: 'checkbox', checked: !! modules[ key ], onChange: ( e ) => toggle( key, e.target.checked ) } ),
 					h( 'span', null, h( 'strong', null, label ), h( 'span', { className: 'in-muted' }, help ) ) ) ) ) ),
+			// The quote form offers synced products, and only the Store feature syncs them.
+			modules.quote_form && ! modules.store ? h( Notice, { type: 'warning' }, __( 'The Quote Request Form offers your products, and they only sync from Invoice Ninja while Store is on. Keep Store on (you can still delete the shop pages) if the form offers products.', 'invoiceninja' ) ) : null,
 			message ? h( 'p', { role: 'status', className: 'in-muted' }, message ) : null );
 	}
 

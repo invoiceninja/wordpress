@@ -176,7 +176,16 @@ final class FormsModule implements Module {
 	public function editorAssets(): void {
 		wp_enqueue_script( 'invoiceninja-forms-editor', $this->plugin->url() . 'assets/forms/editor.js', array( 'invoiceninja-blocks', 'wp-data', 'wp-core-data', 'wp-components', 'wp-element', 'wp-i18n', 'wp-api-fetch' ), INVOICENINJA_VERSION, true );
 		wp_set_script_translations( 'invoiceninja-forms-editor', 'invoiceninja' );
-		wp_add_inline_script( 'invoiceninja-forms-editor', 'window.invoiceNinjaFormsEditor = ' . wp_json_encode( array( 'defaultProducts' => $this->form->defaultProducts() ) ) . ';', 'before' );
+		wp_add_inline_script(
+			'invoiceninja-forms-editor',
+			'window.invoiceNinjaFormsEditor = ' . wp_json_encode(
+				array(
+					'defaultProducts' => $this->form->defaultProducts(),
+					'storeOn'         => (bool) $this->plugin->options->setting( 'modules.store' ),
+				)
+			) . ';',
+			'before'
+		);
 	}
 
 	/**

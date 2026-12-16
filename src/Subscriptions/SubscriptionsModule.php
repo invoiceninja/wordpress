@@ -79,7 +79,8 @@ final class SubscriptionsModule implements Module {
 			'invoiceninja_setting_defaults',
 			static fn( array $d ): array => $d + array(
 				'subscriptions' => array(
-					'suspend_days' => 7,
+					'suspend_days'     => 7,
+					'hide_other_plans' => false,
 				),
 			)
 		);

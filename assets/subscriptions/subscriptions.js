@@ -20,6 +20,10 @@
 				body.hidden = hasAlt ? body.dataset.period !== period : false;
 			} );
 		} );
+		// The comparison table's cells that differ between the periods.
+		table.querySelectorAll( '.invoiceninja-pricing__compare [data-period]' ).forEach( ( cell ) => {
+			cell.hidden = cell.dataset.period !== period;
+		} );
 	}
 
 	document.querySelectorAll( '[data-invoiceninja-pricing]' ).forEach( ( table ) => {

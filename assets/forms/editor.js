@@ -103,6 +103,8 @@
 				} ) : null ) ) ),
 		h( PanelBody, { key: 'products', title: __( 'Products', 'invoiceninja' ), initialOpen: false },
 			a.showProduct ? [
+				// Only the Store feature syncs products, so with it off the list goes stale.
+				boot.storeOn === false ? h( Notice, { key: 'store', status: 'warning', isDismissible: false }, __( 'Store is off, so products no longer sync from Invoice Ninja. Turn Store on under Features on the plugin’s Home screen. You can still delete the shop pages.', 'invoiceninja' ) ) : null,
 				// Several products always show as buttons (checkboxes).
 				a.productMultiple ? null : h( SelectControl, {
 					key: 'display',

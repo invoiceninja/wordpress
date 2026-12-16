@@ -37,6 +37,14 @@
 			"type": "boolean",
 			"default": true
 		},
+		"perksLayout": {
+			"type": "string",
+			"enum": [
+				"cards",
+				"table"
+			],
+			"default": "cards"
+		},
 		"planDetails": {
 			"type": "object",
 			"default": {}

@@ -71,6 +71,8 @@
 		const [ saved, setSaved ] = useState( '' );
 		const [ note, setNote ] = useState( '' );
 		const [ showHidden, setShowHidden ] = useState( false );
+		const [ otherPlans, setOtherPlans ] = useState( !! ( ( boot.settings || {} ).subscriptions || {} ).hide_other_plans );
+		const [ pageSaved, setPageSaved ] = useState( '' );
 		const load = () => api( '/admin/subscriptions' ).then( setData ).catch( ( e ) => setError( errorText( e ) ) );
 		useEffect( () => {
 			load();
@@ -84,6 +86,17 @@
 				setError( errorText( e ) );
 			}
 			setBusy( '' );
+		};
+		const savePage = async ( on ) => {
+			setOtherPlans( on );
+			setPageSaved( '' );
+			try {
+				await saveSettings( { subscriptions: { hide_other_plans: on } } );
+				setPageSaved( __( 'Settings saved.', 'invoiceninja' ) );
+			} catch ( e ) {
+				setOtherPlans( ! on );
+				setPageSaved( errorText( e ) );
+			}
 		};
 		const saveDays = async () => {
 			setSaved( '' );
@@ -133,7 +146,13 @@
 					h( 'th', { scope: 'col' }, __( 'Provisioning URL (optional)', 'invoiceninja' ) ) ) ),
 				h( 'tbody', null, rows.map( ( item ) => h( SubscriptionRow, { key: item.id, item, canAct, onChange: setData, onNote: setNote } ) ) ) )
 				: h( 'p', null, data.items.length ? __( 'Every subscription is hidden from this site.', 'invoiceninja' ) : __( 'No Payment Links in Invoice Ninja yet. Create one under Settings → Payment Links there, then sync.', 'invoiceninja' ) ),
-			h( 'p', { className: 'description' }, __( 'Buttons link to the standard purchase page, where eligibility rules apply. Invoice Ninja’s newer “v3” purchase links skip them.', 'invoiceninja' ) ),
+
+			h( 'h2', null, __( 'Purchase page', 'invoiceninja' ) ),
+			h( 'p', null, h( 'label', { className: 'in-check' },
+				h( 'input', { type: 'checkbox', checked: otherPlans, disabled: ! canAct, 'aria-describedby': 'in-purchase-page-help', onChange: ( e ) => savePage( e.target.checked ) } ),
+				h( 'span', null, __( 'Don’t suggest other plans at checkout', 'invoiceninja' ) ) ),
+				' ', h( 'span', { role: 'status', className: 'in-muted' }, pageSaved ) ),
+			h( 'p', { id: 'in-purchase-page-help', className: 'description' }, __( 'Invoice Ninja’s standard purchase page lists the other plans in the same group under “You might be interested in the following”, and plans must share a group for customers to change plan. With this on, buttons lead to Invoice Ninja’s v2 purchase page, which leaves that list out. Eligibility rules apply on both. (The newer “v3” purchase links skip them, so buttons never use v3.)', 'invoiceninja' ) ),
 
 			h( 'h2', null, __( 'Unpaid subscriptions', 'invoiceninja' ) ),
 			h( 'table', { className: 'form-table', role: 'presentation' }, h( 'tbody', null,

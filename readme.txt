@@ -100,6 +100,12 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.4.0 =
+* New: the Pricing Table can show what's included in a comparison table below the plans, with every perk listed once and a check or a cross for each plan (Show what's included in the block's Settings).
+* New: Settings → Subscriptions → Don't suggest other plans at checkout. Invoice Ninja's standard purchase page lists every other plan in the same group under "You might be interested in the following". With this on, Subscribe buttons use Invoice Ninja's v2 purchase page, which leaves that list out.
+* Improved: the Pricing Table and Subscribe Button show a free plan as "Free" and whole prices without decimals ($100, not $100.00).
+* Improved: the Home screen, Settings → Forms and the Quote Request Form block warn when Store is off, because the form's products only sync from Invoice Ninja while it's on.
+
 = 2.3.0 =
 * New: the Quote Request Form can take several products in one request (Allow several products in the block). Each product chosen becomes a line on the quote.
 * New: quote for products without selling them. A product hidden from the site can still be offered in a Quote Request Form, so people can ask for a quote but can't buy it in the shop. If a form already listed a product you've since hidden, it's offered in that form again: remove it from the form's products to stop.

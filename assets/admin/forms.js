@@ -113,6 +113,8 @@
 		const setChosen = ( ids ) => set( 'products', ids.join( ',' ) );
 		const productsField = h( 'fieldset', null,
 			h( 'legend', { className: 'screen-reader-text' }, __( 'Products offered', 'invoiceninja' ) ),
+			// Only the Store feature syncs products, so with it off this list goes stale.
+			boot.settings && boot.settings.modules && ! boot.settings.modules.store ? h( Notice, { type: 'warning' }, __( 'Store is off, so products no longer sync from Invoice Ninja and this list may be out of date. Turn Store on under Features on the Home screen. You can still delete the shop pages.', 'invoiceninja' ) ) : null,
 			! products ? h( 'p', null, __( 'Loading…', 'invoiceninja' ) ) : null,
 			products && ! list.length ? h( 'p', { className: 'in-muted' }, __( 'No products yet. They appear here after they sync from Invoice Ninja.', 'invoiceninja' ) ) : null,
 			list.length ? h( 'div', { className: 'in-picker__bar' },

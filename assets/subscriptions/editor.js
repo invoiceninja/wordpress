@@ -106,7 +106,9 @@
 						} ),
 						h( TextareaControl, {
 							label: __( 'What’s included', 'invoiceninja' ),
-							help: __( 'One per line, shown with a check mark. Only promise what the plan really includes.', 'invoiceninja' ),
+							help: a.perksLayout === 'table'
+							? __( 'One per line. In the comparison table, a perk written the same way on several plans shares one row. Only promise what the plan really includes.', 'invoiceninja' )
+							: __( 'One per line, shown with a check mark. Only promise what the plan really includes.', 'invoiceninja' ),
 							value: d.perks || '',
 							rows: 4,
 							onChange: ( v ) => change( 'perks', v ),
@@ -122,6 +124,17 @@
 					__nextHasNoMarginBottom: true,
 				} ),
 				h( TextControl, { label: __( 'Button text', 'invoiceninja' ), value: a.buttonLabel, placeholder: __( 'Subscribe', 'invoiceninja' ), onChange: ( v ) => set( { buttonLabel: v } ), __nextHasNoMarginBottom: true } ),
+				h( SelectControl, {
+					label: __( 'Show what’s included', 'invoiceninja' ),
+					help: __( 'A comparison table lists every perk once, with a check or a cross for each plan.', 'invoiceninja' ),
+					value: a.perksLayout || 'cards',
+					options: [
+						{ value: 'cards', label: __( 'In each plan', 'invoiceninja' ) },
+						{ value: 'table', label: __( 'In a comparison table below the plans', 'invoiceninja' ) },
+					],
+					onChange: ( v ) => set( { perksLayout: v } ),
+					__nextHasNoMarginBottom: true,
+				} ),
 				h( ToggleControl, { label: __( 'Show free trials', 'invoiceninja' ), checked: !! a.showTrial, onChange: ( v ) => set( { showTrial: v } ), __nextHasNoMarginBottom: true } ),
 				h( ToggleControl, {
 					label: __( 'Show the saving on the toggle', 'invoiceninja' ),

@@ -68,6 +68,28 @@ final class Redirects {
 	}
 
 	/**
+	 * The purchase page buttons lead to. Invoice Ninja's standard page lists every other plan in
+	 * the subscription's group ("You might be interested in the following"), and plans have to
+	 * share a group for customers to change plan. Its v2 page leaves that list out and, like the
+	 * standard one, runs the eligibility check, so the setting switches to it.
+	 *
+	 * @param string $page             The synced purchase_page, .../client/subscriptions/<id>/purchase.
+	 * @param bool   $hide_other_plans Use the v2 page.
+	 */
+	public static function purchasePage( string $page, bool $hide_other_plans ): string {
+		if ( ! $hide_other_plans ) {
+			return $page;
+		}
+		$path = (string) wp_parse_url( $page, PHP_URL_PATH );
+		if ( ! preg_match( '#/client/subscriptions/[^/]+/purchase/?$#', $path ) ) {
+			return $page;
+		}
+		$query = (string) wp_parse_url( $page, PHP_URL_QUERY );
+		$base  = '' !== $query ? substr( $page, 0, (int) strpos( $page, '?' ) ) : $page;
+		return untrailingslashit( $base ) . '/v2' . ( '' !== $query ? '?' . $query : '' );
+	}
+
+	/**
 	 * ?invoiceninja=subscribe&s=<id>.
 	 */
 	private function subscribe(): void {
@@ -87,7 +109,7 @@ final class Redirects {
 		}
 		$this->pending( (string) $sub['id'], $verified ? (string) ( $this->link( $user_id )['client_id'] ?? '' ) : '', 'purchase' );
 
-		$page = (string) $sub['purchase_page'];
+		$page = self::purchasePage( (string) $sub['purchase_page'], (bool) $this->plugin->options->setting( 'subscriptions.hide_other_plans' ) );
 		if ( $verified ) {
 			$link = $this->contactLink( $user_id );
 			if ( null !== $link ) {

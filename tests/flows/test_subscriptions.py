@@ -75,7 +75,7 @@ def named(event, sub=None):
 
 
 def page(content):
-    pid = wp_eval("echo wp_insert_post(array('post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Plans', 'post_content' => %s));" % php(content))
+    pid = wp_eval("echo wp_insert_post(array('post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Plans', 'post_content' => wp_slash(%s)));" % php(content))
     return wp_eval("echo wp_make_link_relative(get_permalink(%s));" % pid), pid
 
 
@@ -151,10 +151,28 @@ def pricing_table_and_subscribe_button_render():
     check(re.search(r'Yearly<span class="invoiceninja-pricing__hint"> · 2 months free</span>', html), 'the yearly toggle says 2 months free (12 x 10 - 100 = 20)', html[:4000])
     check(re.search(r'Save \$?20(\.00)? a year', html), 'the yearly card shows the saving in money', html[:4000])
     check(re.search(r'</h3><p class="invoiceninja-plan__badge">Most popular', html), 'the highlight is said in words, after the name')
+    check('10.00</span>' not in html and re.search(r'>\$?10</span>', html), 'whole prices have no decimals', html[:4000])
+    check('invoiceninja-pricing__compare' not in html, 'perks in the cards by default: no comparison table')
+
+    compare = json.dumps({'ids': 'SUBT,SUBM', 'yearly': 'SUBM:SUBY', 'perksLayout': 'table', 'planDetails': {
+        'SUBT': {'perks': 'Studio access\nMonthly newsletter'},
+        'SUBM': {'name': 'Pro', 'perks': 'Studio access\nmonthly newsletter\nFirst pick of every kiln'}}})
+    table, pid6 = page('<!-- wp:invoiceninja/pricing-table %s /-->' % compare)
+    _, _, html = Browser().get(table)
+    check('invoiceninja-pricing__compare' in html and 'invoiceninja-plan__perks" role="list"' not in html, 'comparison table instead of perks in the cards', html[:6000])
+    rows = re.findall(r'<tr><th scope="row">(.*?)</th>(.*?)</tr>', html)
+    check([r[0] for r in rows] == ['Studio access', 'Monthly newsletter', 'First pick of every kiln'], 'each perk once, in the order the plans list them (case ignored)', rows)
+    check(rows[2][1].count('Not included') == 1 and rows[2][1].count('>Included<') == 1, 'a check or a cross for each plan', rows)
+    check('<th scope="col">Starter</th>' in html and '<th scope="col">Pro</th>' in html, 'plans head the columns', html[:6000])
+    wp('post', 'delete', pid6, '--force')
     wp_eval("update_option('in_mock_subscription_fields', array('SUBY' => array('price' => 105)));")
     b.api('POST', '/admin/subscriptions/sync')
     _, _, html = Browser().get(texts)
     check('save up to 12%' in html and 'months free' not in html, 'a saving that is not whole months is a percentage, rounded down', html[:4000])
+    wp_eval("update_option('in_mock_subscription_fields', array('SUBT' => array('price' => 0)));")
+    b.api('POST', '/admin/subscriptions/sync')
+    _, _, html = Browser().get(texts)
+    check('<span class="invoiceninja-price">Free</span></p>' in html, 'a free plan says Free, with no period', html[:4000])
     wp_eval("update_option('in_mock_subscription_fields', array('SUBY' => array('price' => 120)));")
     b.api('POST', '/admin/subscriptions/sync')
     _, _, html = Browser().get(texts)
@@ -205,6 +223,16 @@ def subscribe_sends_guests_to_prefilled_purchase_page_and_verified_users_through
     check(any(c.name == 'invoiceninja_sub' for c in guest.jar), 'return-page context cookie set')
     status, _, _ = guest.get('/?invoiceninja=subscribe&s=NOPE')
     check(status == 404, 'unknown plan: 404')
+
+    # "Don't suggest other plans": Invoice Ninja's v2 purchase page, prefill kept.
+    b = admin()
+    status, saved = b.api('POST', '/settings', {'subscriptions': {'hide_other_plans': True}})
+    check(status == 200 and saved['subscriptions']['hide_other_plans'] is True, 'setting saved', (status, saved))
+    try:
+        status, loc, _ = Browser().get('/?invoiceninja=subscribe&s=SUBM&email=gina%40example.com')
+        check(status == 302 and loc.startswith('https://in.test/client/subscriptions/SUBM/purchase/v2?email=gina%40example.com'), 'other plans hidden: to the v2 purchase page', (status, loc))
+    finally:
+        b.api('POST', '/settings', {'subscriptions': {'hide_other_plans': False}})
 
     uid = wp('user', 'get', 'member', '--field=ID')
     wp('user', 'meta', 'update', uid, '_invoiceninja_client_id', 'CLIENT_PLUS')
