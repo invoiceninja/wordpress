@@ -2,7 +2,7 @@
 Contributors: hillel369
 Tags: invoice, billing, payments, quotes, subscriptions
 Requires at least: 6.7
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.1
 Stable tag: 2.5.0
 License: GPLv2 or later
@@ -109,6 +109,7 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 * Improved: Settings → Forms explains that the form's options are in the Quote Request Form block, and which of them the shortcode takes.
 * Fix: after you stopped sending a subscription's purchases to this site, Settings → Subscriptions could still show "Reports to this site" for up to an hour.
 * Fix: buttons in Settings with a label too long for one line were too tall.
+* Tested with WordPress 7.2.
 
 = 2.4.0 =
 * New: the Pricing Table can show what's included in a comparison table below the plans, with every perk listed once and a check or a cross for each plan (Show what's included in the block's Settings).
