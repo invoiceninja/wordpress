@@ -1828,7 +1828,7 @@ def shops_by_category_request_quote_and_product_page_parts():
         check(all(x in page for x in (price, 'data-invoiceninja-add="P1"', 'Widget description', 'quote_product=P1')), 'everything by default')
         b.api('POST', '/settings', {'product_page': {'price': False, 'description': False, 'button': False, 'image': False}})
         _, _, page = Browser().get(permalink)
-        page = page.split('<body', 1)[-1]
+        page = page.split('<body', 1)[-1].split('<footer', 1)[0]  # Some themes have columns in their footer.
         check(not any(x in page for x in (price, 'data-invoiceninja-add', 'Widget description', 'invoiceninja-gallery', 'wp-block-column ')) and 'quote_product=P1' in page, 'only what is ticked', page[:4000])
         b.api('POST', '/settings', {'product_page': {'quote': False, 'stock': False}})
         st, _, page = Browser().get(permalink)
