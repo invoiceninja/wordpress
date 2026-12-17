@@ -283,4 +283,50 @@ class FormsTest extends TestCase
         $this->assertFalse( \InvoiceNinja\Forms\QuoteForm::trapped( [] ), 'a missing trap counts as empty' );
         $this->assertFalse( \InvoiceNinja\Forms\QuoteForm::trapped( [ 'website' => 'https://jane.example' ] ), 'an autofilled "website" field keeps the lead' );
     }
+
+    public function testOwnQuestionsAreCleanedAndAnswered()
+    {
+        $config = FormConfig::fromAttributes( [ 'questions' => [
+            [ 'label' => 'Seats', 'type' => 'number', 'required' => true, 'field' => 2 ],
+            [ 'label' => ' ', 'type' => 'text' ],
+            [ 'label' => 'Plan', 'type' => 'select', 'options' => "Basic\n\nPro\nPro", 'field' => 2 ],
+            [ 'label' => 'Empty', 'type' => 'select', 'options' => '' ],
+            [ 'label' => 'Odd', 'type' => 'file' ],
+            'junk',
+        ] ], [ 'P1' ] );
+        $this->assertSame( [ 'Seats', 'Plan', 'Odd' ], array_column( $config['questions'], 'label' ), 'no label, or a dropdown without choices: left out' );
+        $this->assertSame( [ 'Basic', 'Pro' ], $config['questions'][1]['options'] );
+        $this->assertSame( [ 2, 0, 0 ], array_column( $config['questions'], 'field' ), 'a custom field holds one answer' );
+        $this->assertSame( 'text', $config['questions'][2]['type'] );
+
+        $base = [ 'email' => 'a@b.co', 'first_name' => 'A', 'message' => 'Hi' ];
+        $this->assertSame( [ 'q1', 'q2' ], array_keys( FormConfig::validate( $config, $base + [ 'q2' => 'Gold' ] )['errors'] ), 'required, and only the listed choices' );
+        $this->assertSame( [ 'q1' ], array_keys( FormConfig::validate( $config, $base + [ 'q1' => 'many' ] )['errors'] ) );
+        $ok = FormConfig::validate( $config, $base + [ 'q1' => '25', 'q2' => 'Pro' ] );
+        $this->assertSame( [], $ok['errors'] );
+        $this->assertSame( [ [ 'label' => 'Seats', 'value' => '25', 'field' => 2 ], [ 'label' => 'Plan', 'value' => 'Pro', 'field' => 0 ] ], $ok['answers'] );
+
+        $this->assertStringContainsString( "Seats: 25\nPlan: Pro\n", QuotePayload::privateNotes( 'm', [ 'answers' => $ok['answers'] ], [], 'shop.example.com' ) );
+        $body = QuotePayload::quoteBody( 'C1', '', 'Ref: m', [], [], $ok['answers'] );
+        $this->assertSame( '25', $body['custom_value2'] );
+        $this->assertArrayNotHasKey( 'custom_value1', $body );
+    }
+
+    public function testTheLargestFormStillFitsItsSignedToken()
+    {
+        $choices   = array_map( static fn( int $n ): string => str_repeat( '席', 76 ) . $n, range( 100, 130 ) );
+        $questions = array_fill( 0, 12, [ 'label' => str_repeat( '数', 200 ), 'type' => 'select', 'options' => implode( "\n", $choices ) ] );
+        $config    = FormConfig::fromAttributes( [ 'questions' => $questions ], array_map( static fn( int $n ): string => 'PRODUCT' . $n, range( 1, 100 ) ) );
+        $this->assertCount( FormConfig::MAX_QUESTIONS, $config['questions'] );
+        $token = FormConfig::sign( $config, 1800000000, str_repeat( 'k', 64 ) );
+        $this->assertSame( $config, FormConfig::verify( $token, str_repeat( 'k', 64 ) )['config'] );
+    }
+
+    public function testNotSureYetOnlyCountsOnItsOwn()
+    {
+        $config = FormConfig::fromAttributes( [ 'productMultiple' => true ], [ 'P1', 'P2' ] );
+        $base   = [ 'email' => 'a@b.co', 'first_name' => 'A', 'message' => 'Hi' ];
+        $this->assertSame( 'P1,P2', FormConfig::validate( $config, $base + [ 'product' => [ 'P1', FormConfig::NOT_SURE, 'P2' ] ] )['values']['product'] );
+        $this->assertSame( FormConfig::NOT_SURE, FormConfig::validate( $config, $base + [ 'product' => [ FormConfig::NOT_SURE ] ] )['values']['product'] );
+    }
 }

@@ -221,6 +221,10 @@ Turn on **Quote Request Form** and add the block to a page.
 **The form**
 - Fields: name, email, phone, a product (from the ones you choose, plus "Not sure yet") and a message.
 - Each field can be required or optional.
+- Add your own questions, such as the number of seats. Answers go in the quote's private notes, and can also fill a quote custom field in Invoice Ninja.
+- **Learn more** links can show a product's photo and description in a popup.
+- Logged-in users get their name, email and phone filled in.
+- These options are in the block's settings. The `[invoiceninja_quote_form]` shortcode takes them as attributes (`product_multiple="true"`), except your own questions.
 - Privacy and Terms checkboxes link to your pages.
 
 **What happens with each request**

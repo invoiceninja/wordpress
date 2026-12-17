@@ -183,6 +183,50 @@
 			}
 		}
 
+		// "Not sure yet" goes with no other answer: choosing one side clears the other.
+		form.addEventListener( 'change', ( e ) => {
+			if ( ! e.target.checked || ! e.target.hasAttribute( 'data-multiple' ) ) {
+				return;
+			}
+			const alone = e.target.hasAttribute( 'data-alone' );
+			form.querySelectorAll( 'input[data-multiple]' ).forEach( ( box ) => {
+				if ( box !== e.target && ( alone || box.hasAttribute( 'data-alone' ) ) ) {
+					box.checked = false;
+				}
+			} );
+		} );
+
+		// "Learn more": the product's dialog. Esc closes it by itself, and focus returns to the button.
+		root.querySelectorAll( '[data-about]' ).forEach( ( button ) => {
+			const dialog = document.getElementById( button.getAttribute( 'data-about' ) );
+			if ( ! dialog || ! dialog.showModal ) {
+				button.hidden = true;
+				return;
+			}
+			button.addEventListener( 'click', () => dialog.showModal() );
+			dialog.addEventListener( 'click', ( e ) => {
+				// A click on the dialog itself, not its content, is on the backdrop.
+				if ( e.target === dialog || e.target.closest( '[data-about-close]' ) ) {
+					dialog.close();
+				}
+			} );
+		} );
+
+		// Logged in: fill in what the site knows, leaving anything already typed alone.
+		if ( store.loggedIn ) {
+			fetch( store.rest + '/quote-requests/me', { credentials: 'same-origin' } )
+				.then( ( r ) => ( r.ok ? r.json() : {} ) )
+				.then( ( r ) => {
+					Object.keys( ( r && r.values ) || {} ).forEach( ( name ) => {
+						const input = form.querySelector( '.invoiceninja-field [name="' + name + '"]' );
+						if ( input && 'value' in input && ! input.value && input !== document.activeElement ) {
+							input.value = r.values[ name ];
+						}
+					} );
+				} )
+				.catch( () => {} );
+		}
+
 		form.addEventListener( 'submit', async ( e ) => {
 			e.preventDefault();
 			resetErrors();

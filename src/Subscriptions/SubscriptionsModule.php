@@ -290,6 +290,9 @@ final class SubscriptionsModule implements Module {
 				'callback'           => '' === $url ? 'none' : ( Configurator::pointsHere( (array) $sub['webhook_configuration'], $row['callback'] ) ? 'here' : ( Configurator::isWordPress( $url ) ? 'other_wordpress' : 'other' ) ),
 				'callback_host'      => '' !== $url ? (string) wp_parse_url( $url, PHP_URL_HOST ) : '',
 				'relay_url'          => $row['relay_url'],
+				'return_url'         => $row['return_url'],
+				// The thank-you page it has in Invoice Ninja, which connecting keeps; once connected, the one it had before.
+				'own_return_url'     => Configurator::ownReturn( $row['connected'] ? $row['original'] : (array) $sub['webhook_configuration'] ),
 				'restore_error'      => $row['restore_error'],
 				'archived'           => (bool) $sub['archived'],
 				'hidden'             => isset( $hidden[ $id ] ),
@@ -329,13 +332,26 @@ final class SubscriptionsModule implements Module {
 	 */
 	public function adminRestore(): \WP_REST_Response {
 		$result = $this->configurator->restoreAll( 20.0 );
-		$list   = $this->adminList();
-		$data   = (array) $list->get_data();
+		$this->refreshQuietly();
+		$list = $this->adminList();
+		$data = (array) $list->get_data();
 		return new \WP_REST_Response( $data + array( 'restore' => $result ) );
 	}
 
 	/**
-	 * POST /admin/subscriptions/<id> {connected?, relay_url?, hidden?}.
+	 * Fetch the subscriptions again after changing them in Invoice Ninja, so the list doesn't
+	 * show how they were before. If that fails, the hourly refresh catches up.
+	 */
+	private function refreshQuietly(): void {
+		try {
+			$this->sync->refresh();
+		} catch ( ApiException $ignored ) {
+			unset( $ignored );
+		}
+	}
+
+	/**
+	 * POST /admin/subscriptions/<id> {connected?, relay_url?, return_url?, hidden?}.
 	 *
 	 * @param \WP_REST_Request $request Request.
 	 */
@@ -375,8 +391,22 @@ final class SubscriptionsModule implements Module {
 			} elseif ( ! $this->configurator->disconnect( $id ) ) {
 				return Routes::fail( 'restore_failed', __( "Couldn't put the subscription's original settings back in Invoice Ninja. Try again.", 'invoiceninja' ), 502 );
 			} else {
+				$this->refreshQuietly();
 				$message = __( "The subscription's original settings are back in Invoice Ninja.", 'invoiceninja' );
 			}
+		}
+		if ( null !== $request->get_param( 'return_url' ) ) {
+			$result = $this->configurator->setReturn( $id, (string) $request->get_param( 'return_url' ) );
+			if ( ! $result['ok'] ) {
+				$http = match ( $result['code'] ) {
+					'invalid_url'                                => 400,
+					'not_connected', 'changed', 'other_wordpress', 'paused' => 409,
+					'unreachable'                                => 422,
+					default                                      => 502,
+				};
+				return Routes::fail( $result['code'], $result['message'], $http );
+			}
+			$message = $result['message'];
 		}
 		$data            = (array) $this->adminList()->get_data();
 		$data['message'] = $message;

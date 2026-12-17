@@ -93,6 +93,12 @@ final class Privacy {
 					);
 				}
 			}
+			foreach ( FormConfig::savedAnswers( $lead['fields'] ) as $answer ) {
+				$items[] = array(
+					'name'  => $answer['label'],
+					'value' => $answer['value'],
+				);
+			}
 			foreach ( $lead['consents'] as $consent ) {
 				if ( is_array( $consent ) ) {
 					$items[] = array(
@@ -152,7 +158,7 @@ final class Privacy {
 		}
 		wp_add_privacy_policy_content(
 			__( 'Invoice Ninja', 'invoiceninja' ),
-			'<p>' . esc_html__( 'When you send a quote request, we keep your name, email, phone, message, the product you chose and your consent to our policies, with the time you gave it. We send them to our billing system, Invoice Ninja, to prepare your quote.', 'invoiceninja' ) . '</p>'
+			'<p>' . esc_html__( 'When you send a quote request, we keep your name, email, phone, message, the product you chose, your answers to any other questions on the form and your consent to our policies, with the time you gave it. We send them to our billing system, Invoice Ninja, to prepare your quote.', 'invoiceninja' ) . '</p>'
 		);
 	}
 }

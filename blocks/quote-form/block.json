@@ -58,6 +58,17 @@
 			"type": "boolean",
 			"default": false
 		},
+		"productDetails": {
+			"type": "boolean",
+			"default": false
+		},
+		"questions": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "object"
+			}
+		},
 		"productDisplay": {
 			"type": "string",
 			"enum": [

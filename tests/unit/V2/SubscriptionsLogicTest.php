@@ -51,6 +51,15 @@ class SubscriptionsLogicTest extends TestCase
         $this->assertSame( [], $fresh['original'] );
     }
 
+    public function testOnlyAnAdminsOwnReturnPageIsKept()
+    {
+        $this->assertSame( 'https://site.test/welcome/', Configurator::ownReturn( [ 'return_url' => ' https://site.test/welcome/ ' ] ) );
+        $this->assertSame( '', Configurator::ownReturn( [ 'return_url' => 'https://site.test/?invoiceninja=subscribed' ] ), "this plugin's page" );
+        $this->assertSame( 'https://site.test/dankeschön', Configurator::ownReturn( [ 'return_url' => 'https://site.test/dankeschön' ] ) );
+        $this->assertSame( '', Configurator::ownReturn( [ 'return_url' => 'javascript:alert(1)' ] ) );
+        $this->assertSame( '', Configurator::ownReturn( [] ) );
+    }
+
     public function testCallbackContextKeepsOnlyKnownContextsAndCleanIds()
     {
         $ctx = Callback::context( [ 'context' => 'recurring_purchase', 'subscription' => 'S1', 'client' => 'C/1', 'recurring_invoice' => 'R1', 'db' => 'db-ninja-01' ] );

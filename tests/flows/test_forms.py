@@ -278,6 +278,47 @@ def several_products_and_quote_only_products():
 
 
 @test
+def own_questions_learn_more_and_prefill():
+    forms_ready()
+    questions = [{'label': 'Number of seats', 'type': 'number', 'required': True, 'field': 1},
+                 {'label': 'Plan', 'type': 'select', 'options': '< 10 seats\nPro'}]
+    attrs = {'productMultiple': True, 'productDetails': True, 'questions': questions}
+    page = wp('post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Quote questions',
+              '--post_name=quote-form-questions', '--post_content=<!-- wp:invoiceninja/quote-form ' + json.dumps(attrs) + ' /-->', '--porcelain')
+    try:
+        _, _, html = Browser().get('/quote-form-questions/')
+        check(re.search(r'name="q1"[^>]*required', html) and re.search(r'<select[^>]*name="q2"', html), 'both questions are in the form', html[:3000])
+        check(html.index('name="q2"') < html.index('name="message"'), 'before the message')
+        buttons = re.findall(r'data-about="([^"]+)"', html)
+        check(buttons and all('<dialog class="invoiceninja-about" id="%s"' % b in html for b in buttons), 'Learn more opens a dialog that is on the page', buttons)
+        check(len(re.findall(r'<input[^>]*data-alone', html)) == 1, '"Not sure yet" is marked as standing alone')
+        check('a+b@x.com' not in html, 'nothing personal is printed in the page')
+    finally:
+        wp('post', 'delete', page, '--force')
+
+    status, r = Browser().api('GET', '/quote-requests/me')
+    check(status in (401, 403), 'visitors who are logged out have nothing to fill in', r)
+    member = Browser()
+    member.login('member', 'pass')
+    status, r = member.api('GET', '/quote-requests/me')
+    check(status == 200 and r['values']['email'] == 'a+b@x.com' and r['values']['first_name'] == 'Mem', 'logged in: their own details', r)
+
+    form = token(**attrs)
+    status, r = submit(Browser(), form, email='seats@example.com', product=['P1'], q2='Gold')
+    check(status == 422 and set(r['errors']) == {'q1', 'q2'}, 'answers are checked', r)
+    status, r = submit(Browser(), form, email='seats@example.com', product=['P1', 'not_sure'], q1='25', q2='< 10 seats')
+    check(status == 200 and r['ok'], 'accepted', r)
+    saved = lead('seats@example.com')
+    check(saved['fields']['product'] == 'P1', '"Not sure yet" is dropped beside a product', saved['fields'])
+    run_job(saved['id'])
+    q = mock_quotes()[0]
+    check('Number of seats: 25' in q['private_notes'] and 'Plan: < 10 seats' in q['private_notes'], 'answers go in the private notes', q)
+    check(q['custom_value1'] == '25' and q['custom_value2'] == '', 'and in the custom field chosen', q)
+    _, listing = admin().api('GET', '/admin/quote-requests')
+    check([a['value'] for a in listing['items'][0]['answers']] == ['25', '< 10 seats'], 'the Quote requests screen shows them', listing['items'][0])
+
+
+@test
 def invoice_ninja_down_queues_the_lead_and_the_retry_creates_it_once():
     forms_ready()
     option('in_mock_mode', 'down')

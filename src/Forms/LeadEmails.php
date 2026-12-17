@@ -159,6 +159,9 @@ final class LeadEmails {
 			}
 			$rows .= '<tr><th style="text-align:left;vertical-align:top;padding:4px 12px 4px 0">' . esc_html( $label ) . '</th><td style="padding:4px 0">' . nl2br( esc_html( $value ) ) . '</td></tr>';
 		}
+		foreach ( FormConfig::savedAnswers( $fields ) as $answer ) {
+			$rows .= '<tr><th style="text-align:left;vertical-align:top;padding:4px 12px 4px 0">' . esc_html( $answer['label'] ) . '</th><td style="padding:4px 0">' . nl2br( esc_html( $answer['value'] ) ) . '</td></tr>';
+		}
 		foreach ( (array) $lead['consents'] as $consent ) {
 			if ( is_array( $consent ) && ! empty( $consent['agreed'] ) ) {
 				$rows .= '<tr><th style="text-align:left;padding:4px 12px 4px 0">' . esc_html__( 'Agreed to', 'invoiceninja' ) . '</th><td>' . esc_html( (string) ( $consent['title'] ?? '' ) ) . '</td></tr>';

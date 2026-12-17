@@ -86,3 +86,29 @@
 @media (forced-colors: active) {
 	.invoiceninja-chip__input:checked + .invoiceninja-chip__label { border-color: Highlight; }
 }
+
+/* "Learn more" beside a product, and the dialog it opens. The padding is on the content, not the dialog, so only a click on the backdrop lands on the dialog itself. */
+.invoiceninja-chipset { display: inline-flex; align-items: center; gap: 0.5rem; margin-inline-end: 0.75rem; }
+.invoiceninja-about__open { font-size: 0.9em; }
+.invoiceninja-about {
+	box-sizing: border-box;
+	inline-size: min(36rem, calc(100vw - 2rem));
+	max-block-size: calc(100vh - 2rem);
+	margin: auto;
+	padding: 0;
+	border: 0;
+	border-radius: var(--invoiceninja-radius, 0.75rem);
+	overflow: auto;
+	background: var(--invoiceninja-bg, Canvas);
+	color: var(--invoiceninja-fg, CanvasText);
+}
+.invoiceninja-about::backdrop { background: rgb(0 0 0 / 50%); }
+.invoiceninja-about > * { margin: 0; padding: 0.75rem 1.5rem; }
+.invoiceninja-about > :first-child { padding-block-start: 1.5rem; }
+.invoiceninja-quote-form .invoiceninja-about > :last-child { padding-block-end: 1.5rem; }
+.invoiceninja-about :is(h1, h2, h3, h4, h5, h6, p, li) { color: inherit; }
+/* Focused on opening, so the dialog starts at its top. */
+.invoiceninja-about__title:focus { outline: none; }
+.invoiceninja-about__image { display: block; box-sizing: border-box; inline-size: 100%; block-size: auto; max-block-size: 20rem; object-fit: contain; }
+.invoiceninja-about__text > :first-child { margin-block-start: 0; }
+.invoiceninja-about__text > :last-child { margin-block-end: 0; }

@@ -234,7 +234,7 @@ final class QuoteCreator {
 		$names   = QuotePayload::tagNames( (array) apply_filters( 'invoiceninja_quote_tags', QuotePayload::tagNames( (string) $this->plugin->options->setting( 'forms.tags' ) ), $lead ) );
 		$tag_ids = $this->tags->ids( $client, $names, (string) ( $state['version'] ?? '' ) );
 		$notes   = QuotePayload::privateNotes( $marker, $fields, (array) $lead['consents'], (string) wp_parse_url( (string) home_url(), PHP_URL_HOST ), $on_line );
-		$body    = QuotePayload::quoteBody( $client_id, (string) ( $fields['message'] ?? '' ), $notes, $products, $tag_ids );
+		$body    = QuotePayload::quoteBody( $client_id, (string) ( $fields['message'] ?? '' ), $notes, $products, $tag_ids, FormConfig::savedAnswers( $fields ) );
 		/**
 		 * The body of the draft quote created for a lead.
 		 *

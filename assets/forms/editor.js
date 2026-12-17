@@ -14,7 +14,7 @@
 
 	const { createElement: h, useEffect, useState } = wp.element;
 	const { __, sprintf } = wp.i18n;
-	const { PanelBody, ToggleControl, SelectControl, TextControl, CheckboxControl, Spinner, Notice } = wp.components;
+	const { Button, PanelBody, ToggleControl, SelectControl, TextControl, TextareaControl, CheckboxControl, Spinner, Notice } = wp.components;
 	const boot = window.invoiceNinjaFormsEditor || { defaultProducts: [] };
 
 	let productsCache = null;
@@ -76,6 +76,33 @@
 		} );
 	}
 
+	const MAX_QUESTIONS = 10;
+
+	function Questions( { value, onChange } ) {
+		const list = Array.isArray( value ) ? value : [];
+		const change = ( i, part ) => onChange( list.map( ( q, n ) => ( n === i ? Object.assign( {}, q, part ) : q ) ) );
+		return h( 'div', null,
+			h( 'p', { className: 'components-base-control__help' }, __( 'Ask for anything else you need, such as the number of seats. Answers are saved with the request and go in the quote’s private notes.', 'invoiceninja' ) ),
+			list.map( ( q, i ) => h( 'fieldset', { key: i, style: { borderTop: '1px solid #ddd', margin: '0 0 16px', paddingTop: '12px' } },
+				h( 'legend', { className: 'screen-reader-text' }, sprintf( /* translators: %d: question number */ __( 'Question %d', 'invoiceninja' ), i + 1 ) ),
+				h( TextControl, { label: sprintf( /* translators: %d: question number */ __( 'Question %d', 'invoiceninja' ), i + 1 ), value: q.label || '', placeholder: __( 'Estimated number of seats', 'invoiceninja' ), onChange: ( v ) => change( i, { label: v } ), __nextHasNoMarginBottom: true } ),
+				h( SelectControl, { label: __( 'Answer', 'invoiceninja' ), value: q.type || 'text', options: [
+					{ value: 'text', label: __( 'Short text', 'invoiceninja' ) },
+					{ value: 'number', label: __( 'Number', 'invoiceninja' ) },
+					{ value: 'textarea', label: __( 'Long text', 'invoiceninja' ) },
+					{ value: 'select', label: __( 'Dropdown', 'invoiceninja' ) },
+				], onChange: ( v ) => change( i, { type: v } ), __nextHasNoMarginBottom: true } ),
+				q.type === 'select' ? h( TextareaControl, { label: __( 'Choices', 'invoiceninja' ), help: __( 'One per line, up to 20.', 'invoiceninja' ), value: q.options || '', onChange: ( v ) => change( i, { options: v } ), __nextHasNoMarginBottom: true } ) : null,
+				h( SelectControl, { label: __( 'Also save in Invoice Ninja as', 'invoiceninja' ), help: __( 'A quote custom field, as set up in Invoice Ninja under Settings → Custom Fields.', 'invoiceninja' ), value: String( q.field || 0 ), options: [ { value: '0', label: __( 'Private notes only', 'invoiceninja' ) } ].concat( [ 1, 2, 3, 4 ].map( ( n ) => ( {
+					value: String( n ),
+					label: sprintf( /* translators: %d: custom field number (1 to 4) */ __( 'Quote custom field %d', 'invoiceninja' ), n ),
+					disabled: list.some( ( other, k ) => k !== i && Number( other.field ) === n ),
+				} ) ) ), onChange: ( v ) => change( i, { field: parseInt( v, 10 ) || 0 } ), __nextHasNoMarginBottom: true } ),
+				h( ToggleControl, { label: __( 'Required', 'invoiceninja' ), checked: !! q.required, onChange: ( v ) => change( i, { required: v } ), __nextHasNoMarginBottom: true } ),
+				h( Button, { variant: 'link', isDestructive: true, onClick: () => onChange( list.filter( ( other, n ) => n !== i ) ) }, sprintf( /* translators: %d: question number */ __( 'Remove question %d', 'invoiceninja' ), i + 1 ) ) ) ),
+			list.length < MAX_QUESTIONS ? h( Button, { variant: 'secondary', onClick: () => onChange( list.concat( [ { label: '', type: 'text', required: false, options: '', field: 0 } ] ) ) }, __( 'Add a question', 'invoiceninja' ) ) : null );
+	}
+
 	const FIELDS = [
 		[ 'FirstName', __( 'First name', 'invoiceninja' ) ],
 		[ 'LastName', __( 'Last name', 'invoiceninja' ) ],
@@ -106,7 +133,7 @@
 				// Only the Store feature syncs products, so with it off the list goes stale.
 				boot.storeOn === false ? h( Notice, { key: 'store', status: 'warning', isDismissible: false }, __( 'Store is off, so products no longer sync from Invoice Ninja. Turn Store on under Features on the plugin’s Home screen. You can still delete the shop pages.', 'invoiceninja' ) ) : null,
 				// Several products always show as buttons (checkboxes).
-				a.productMultiple ? null : h( SelectControl, {
+				a.productMultiple || a.productDetails ? null : h( SelectControl, {
 					key: 'display',
 					label: __( 'Show the choices as', 'invoiceninja' ),
 					value: a.productDisplay || 'auto',
@@ -126,8 +153,18 @@
 					onChange: ( v ) => set( { productMultiple: v } ),
 					__nextHasNoMarginBottom: true,
 				} ),
+				h( ToggleControl, {
+					key: 'details',
+					label: __( 'Learn more links', 'invoiceninja' ),
+					help: __( 'Beside each product, opening its photo and description without leaving the page. Products hidden from the shop show theirs too. The choices show as buttons.', 'invoiceninja' ),
+					checked: !! a.productDetails,
+					onChange: ( v ) => set( { productDetails: v } ),
+					__nextHasNoMarginBottom: true,
+				} ),
 				h( ProductPicker, { key: 'picker', value: a.products, onChange: ( v ) => set( { products: v } ) } ),
 			] : h( 'p', null, __( 'Turn on the Product field to choose products.', 'invoiceninja' ) ) ),
+		h( PanelBody, { key: 'questions', title: __( 'Your own questions', 'invoiceninja' ), initialOpen: false },
+			h( Questions, { value: a.questions, onChange: ( v ) => set( { questions: v } ) } ) ),
 		h( PanelBody, { key: 'consent', title: __( 'Consent', 'invoiceninja' ), initialOpen: false },
 			h( PagePicker, { label: __( 'Privacy policy page', 'invoiceninja' ), value: a.privacyPage, onChange: ( v ) => set( { privacyPage: v } ) } ),
 			a.privacyPage ? h( ToggleControl, { label: __( 'Required', 'invoiceninja' ), checked: !! a.requirePrivacy, onChange: ( v ) => set( { requirePrivacy: v } ), __nextHasNoMarginBottom: true } ) : null,

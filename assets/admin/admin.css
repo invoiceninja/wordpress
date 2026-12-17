@@ -220,6 +220,8 @@
 .in-check-grid .in-check { margin: 0; padding: 4px 0; }
 /* Buttons wrap their label rather than running out of a card on a narrow screen. */
 .invoiceninja-wrap .button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+/* A wrapped label keeps normal line spacing (wp-admin's line height is the button's height). */
+.invoiceninja-wrap button.button:not(.button-link) { padding-block: 4px; line-height: 1.4; }
 .invoiceninja-wrap .notice.inline { margin: 12px 0; }
 
 /* A read-only value with a Copy button. */

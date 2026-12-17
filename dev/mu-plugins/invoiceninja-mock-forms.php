@@ -92,6 +92,8 @@ function in_mock_forms_route( $method, $url, $body, $token ) {
 			'public_notes'  => (string) ( $data['public_notes'] ?? '' ),
 			'private_notes' => (string) ( $data['private_notes'] ?? '' ),
 			'line_items'    => $data['line_items'] ?? array(),
+			'custom_value1' => (string) ( $data['custom_value1'] ?? '' ),
+			'custom_value2' => (string) ( $data['custom_value2'] ?? '' ),
 			'tags'          => array_map( function ( $id ) use ( $tags ) {
 				return array( 'id' => $id, 'name' => $tags[ $id ]['name'] );
 			}, (array) ( $data['tags'] ?? array() ) ),

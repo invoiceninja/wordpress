@@ -144,7 +144,7 @@
 			const type = wp.blocks.getBlockType( name );
 			const preview = placeholders[ name ]
 				? h( Placeholder, { icon: type && type.icon ? type.icon.src : null, label: type ? type.title : name, instructions: placeholders[ name ] } )
-				: h( ServerSideRender, { block: name, attributes: props.attributes } );
+				: h( ServerSideRender, { block: name, attributes: props.attributes, httpMethod: 'POST' } );
 			return h( Fragment, null,
 				extra ? h( InspectorControls, null, extra ) : null,
 				h( 'div', blockProps, preview ) );

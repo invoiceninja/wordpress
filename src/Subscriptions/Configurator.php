@@ -22,9 +22,9 @@ use InvoiceNinja\Webhooks\Events;
 /**
  * Opting a subscription in sets its webhook_configuration: post_purchase_url (our callback),
  * post_purchase_rest_method "post" (Invoice Ninja calls $client->{method}, so it must be
- * set), post_purchase_headers (our secret) and return_url (our return page). The values it
- * had are stored and put back on opt-out, disconnect, deactivation and uninstall. If the
- * subscription already reports to another WordPress site, opting in is refused, so a
+ * set), post_purchase_headers (our secret) and return_url (our return page, or the page the
+ * admin chose: one the subscription already had is kept). The values it had are stored and
+ * put back on opt-out, disconnect, deactivation and uninstall. If the subscription already reports to another WordPress site, opting in is refused, so a
  * staging copy can never take over the live site's subscriptions.
  */
 final class Configurator {
@@ -58,10 +58,23 @@ final class Configurator {
 	}
 
 	/**
-	 * Per-subscription settings: connected, relay_url, original, at, restore_error, name, and
-	 * callback (the URL this site set on it, so it's still recognised after an address change).
+	 * The admin's own thank-you page in a subscription's configuration, or '' when it has none
+	 * or it's this plugin's return page (pure, for tests).
 	 *
-	 * @return array<string, array{connected: bool, relay_url: string, original: array<string, mixed>, at: int, restore_error: string, name: string, callback: string}>
+	 * @param array<string, mixed> $config webhook_configuration.
+	 */
+	public static function ownReturn( array $config ): string {
+		$url = trim( (string) ( $config['return_url'] ?? '' ) );
+		// Not webUrl(): it refuses addresses with accented letters, which Invoice Ninja accepts.
+		return preg_match( '#^https?://[^\s/]#i', $url ) && ! str_contains( $url, 'invoiceninja=subscribed' ) ? $url : '';
+	}
+
+	/**
+	 * Per-subscription settings: connected, relay_url, original, at, restore_error, name,
+	 * callback (the URL this site set on it, so it's still recognised after an address change)
+	 * and return_url (where buyers go after a purchase; empty: this plugin's return page).
+	 *
+	 * @return array<string, array{connected: bool, relay_url: string, original: array<string, mixed>, at: int, restore_error: string, name: string, callback: string, return_url: string}>
 	 */
 	public function all(): array {
 		$saved = $this->plugin->options->get( self::OPTION, array() );
@@ -78,6 +91,7 @@ final class Configurator {
 				'restore_error' => (string) ( $row['restore_error'] ?? '' ),
 				'name'          => (string) ( $row['name'] ?? '' ),
 				'callback'      => (string) ( $row['callback'] ?? '' ),
+				'return_url'    => (string) ( $row['return_url'] ?? '' ),
 			);
 		}
 		return $out;
@@ -87,7 +101,7 @@ final class Configurator {
 	 * One subscription's settings.
 	 *
 	 * @param string $id Subscription id.
-	 * @return array{connected: bool, relay_url: string, original: array<string, mixed>, at: int, restore_error: string, name: string, callback: string}
+	 * @return array{connected: bool, relay_url: string, original: array<string, mixed>, at: int, restore_error: string, name: string, callback: string, return_url: string}
 	 */
 	public function get( string $id ): array {
 		return $this->all()[ $id ] ?? array(
@@ -98,6 +112,7 @@ final class Configurator {
 			'restore_error' => '',
 			'name'          => '',
 			'callback'      => '',
+			'return_url'    => '',
 		);
 	}
 
@@ -220,7 +235,11 @@ final class Configurator {
 		try {
 			$client  = $p->api();
 			$current = $client->get( 'subscriptions/' . rawurlencode( $id ), array(), 8.0 )->data();
-			$plan    = self::plan( is_array( $current['webhook_configuration'] ?? null ) ? $current['webhook_configuration'] : array(), self::callbackUrl(), self::returnUrl(), $p->secrets->get( 'callback_secret' ), $this->get( $id )['callback'] );
+			$config  = is_array( $current['webhook_configuration'] ?? null ) ? $current['webhook_configuration'] : array();
+			$saved   = $this->get( $id );
+			// Opting in keeps the thank-you page it already has; after that, the one set here counts.
+			$page = $saved['connected'] ? $saved['return_url'] : ( self::ownReturn( $config ) ?: self::ownReturn( $saved['original'] ) );
+			$plan = self::plan( $config, self::callbackUrl(), '' !== $page ? $page : self::returnUrl(), $p->secrets->get( 'callback_secret' ), $saved['callback'] );
 			if ( ! $plan['ok'] ) {
 				return self::result(
 					false,
@@ -237,7 +256,6 @@ final class Configurator {
 			}
 			return self::result( false, $e->kind->value, $e->kind->title() . '. ' . $e->kind->fix() );
 		}
-		$saved = $this->get( $id );
 		$this->put(
 			$id,
 			array(
@@ -247,6 +265,7 @@ final class Configurator {
 				'restore_error' => '',
 				'name'          => sanitize_text_field( (string) ( $current['name'] ?? '' ) ),
 				'callback'      => self::callbackUrl(),
+				'return_url'    => $page,
 			)
 		);
 		$p->logger->info( 'subscriptions', sprintf( 'Subscription "%s" now reports purchases to this site', sanitize_text_field( (string) ( $current['name'] ?? $id ) ) ) );
@@ -279,6 +298,7 @@ final class Configurator {
 					array(
 						'connected'     => false,
 						'restore_error' => '',
+						'return_url'    => '',
 					)
 				); // Deleted in Invoice Ninja: nothing to put back.
 				return true;
@@ -300,6 +320,7 @@ final class Configurator {
 				'restore_error' => '',
 				'original'      => array(),
 				'callback'      => '',
+				'return_url'    => '',
 			)
 		);
 		if ( $restored ) {
@@ -448,6 +469,40 @@ final class Configurator {
 	}
 
 	/**
+	 * Set where buyers of a connected subscription go after a purchase, here and in Invoice Ninja.
+	 *
+	 * @param string $id  Subscription id.
+	 * @param string $url URL, or empty for this plugin's return page.
+	 * @return array{ok: bool, code: string, message: string}
+	 */
+	public function setReturn( string $id, string $url ): array {
+		$url = trim( $url );
+		if ( '' !== $url && ! Redirects::webUrl( $url ) ) {
+			return self::result( false, 'invalid_url', __( 'Enter a full web address, like https://example.com/welcome/.', 'invoiceninja' ) );
+		}
+		$before = $this->get( $id );
+		if ( ! $before['connected'] ) {
+			return self::result( false, 'not_connected', __( "Send this subscription's purchases to this site first.", 'invoiceninja' ) );
+		}
+		// Pointed elsewhere in Invoice Ninja since it was connected: that change wins, so don't connect over it.
+		try {
+			$current = $this->plugin->api()->get( 'subscriptions/' . rawurlencode( $id ), array(), 8.0 )->data();
+		} catch ( ApiException $e ) {
+			return self::result( false, $e->kind->value, $e->kind->title() . '. ' . $e->kind->fix() );
+		}
+		if ( ! self::pointsHere( is_array( $current['webhook_configuration'] ?? null ) ? $current['webhook_configuration'] : array(), $before['callback'] ) ) {
+			return self::result( false, 'changed', __( 'This subscription was changed in Invoice Ninja and no longer sends its purchases here. Set its Return URL there, or stop sending purchases here and connect it again.', 'invoiceninja' ) );
+		}
+		$this->put( $id, array( 'return_url' => esc_url_raw( $url ) ) );
+		$result = $this->connect( $id );
+		if ( ! $result['ok'] ) {
+			$this->put( $id, array( 'return_url' => $before['return_url'] ) );
+			return $result;
+		}
+		return self::result( true, 'saved', '' !== $url ? __( 'Buyers will go to this page after a purchase.', 'invoiceninja' ) : __( "Buyers will go to this plugin's thank-you page after a purchase.", 'invoiceninja' ) );
+	}
+
+	/**
 	 * Mark subscriptions whose configuration changed in Invoice Ninja, and repair a stale
 	 * secret, after each sync.
 	 *
@@ -465,7 +520,7 @@ final class Configurator {
 			}
 			$sent = (string) ( ( is_array( $config['post_purchase_headers'] ?? null ) ? $config['post_purchase_headers'] : array() )[ self::HEADER ] ?? '' );
 			// An old address of this site (http → https, a permalink change) is moved to the new one too.
-			if ( self::callbackUrl() !== ( $config['post_purchase_url'] ?? '' ) || ! hash_equals( $secret, $sent ) || 'post' !== ( $config['post_purchase_rest_method'] ?? '' ) || self::returnUrl() !== ( $config['return_url'] ?? '' ) ) {
+			if ( self::callbackUrl() !== ( $config['post_purchase_url'] ?? '' ) || ! hash_equals( $secret, $sent ) || 'post' !== ( $config['post_purchase_rest_method'] ?? '' ) || ( '' !== $row['return_url'] ? $row['return_url'] : self::returnUrl() ) !== ( $config['return_url'] ?? '' ) ) {
 				$this->plugin->queue->push( 'invoiceninja_subscription_reconnect', array( 'id' => (string) $id ), 0, true );
 			}
 		}

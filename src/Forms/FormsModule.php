@@ -124,6 +124,7 @@ final class FormsModule implements Module {
 	public function routes( Routes $routes ): void {
 		if ( $this->enabled() ) {
 			$routes->add( '/quote-requests', 'POST', array( $this->form, 'submit' ), 'same_site' );
+			$routes->add( '/quote-requests/me', 'GET', array( $this->form, 'me' ), 'logged_in' );
 			$routes->add( '/quote-requests/start', 'POST', array( $this->form, 'start' ), 'same_site' );
 		}
 		$routes->add( '/admin/quote-requests', 'GET', array( $this, 'adminList' ), 'view' );
@@ -358,6 +359,7 @@ final class FormsModule implements Module {
 			'quantity'     => (string) ( $fields['quantity'] ?? '' ),
 			'needed_by'    => (string) ( $fields['needed_by'] ?? '' ),
 			'message'      => (string) ( $fields['message'] ?? '' ),
+			'answers'      => FormConfig::savedAnswers( $fields ),
 			'consents'     => $consents,
 			'matched'      => (bool) $lead['matched'],
 			'quote_number' => (string) $lead['quote_number'],

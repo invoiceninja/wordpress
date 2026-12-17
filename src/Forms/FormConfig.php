@@ -41,6 +41,24 @@ final class FormConfig {
 	public const NOT_SURE = 'not_sure';
 
 	/**
+	 * Types of the block's own questions, with the longest answer to each.
+	 */
+	public const QUESTION_TYPES = array(
+		'text'     => 200,
+		'number'   => 30,
+		'textarea' => 2000,
+		'select'   => 80,
+	);
+
+	/** Most questions a block can add, and most choices each can have. */
+	public const MAX_QUESTIONS = 10;
+
+	public const MAX_CHOICES = 20;
+
+	/** Longest signed token read back: ten questions with twenty long choices each still fit. */
+	private const MAX_TOKEN = 100000;
+
+	/**
 	 * Longest accepted value per field.
 	 */
 	public const MAX_LENGTH = array(
@@ -56,11 +74,11 @@ final class FormConfig {
 
 	/**
 	 * The form's config from block attributes (camelCase: showPhone, requirePhone, showQuantity,
-	 * showNeededBy, products, productMultiple, privacyPage, requirePrivacy, termsPage, requireTerms).
+	 * showNeededBy, products, productMultiple, questions, privacyPage, requirePrivacy, termsPage, requireTerms).
 	 *
 	 * @param array<string, mixed> $attributes       Block or shortcode attributes.
 	 * @param list<string>         $default_products Products offered when the block chooses none.
-	 * @return array{fields: array<string, array{show: bool, required: bool}>, products: list<string>, multiple: bool, privacy: array{page: int, required: bool}, terms: array{page: int, required: bool}}
+	 * @return array{fields: array<string, array{show: bool, required: bool}>, products: list<string>, multiple: bool, questions: list<array{label: string, type: string, required: bool, options: list<string>, field: int}>, privacy: array{page: int, required: bool}, terms: array{page: int, required: bool}}
 	 */
 	public static function fromAttributes( array $attributes, array $default_products = array() ): array {
 		$fields = array();
@@ -93,13 +111,102 @@ final class FormConfig {
 			);
 		};
 		return array(
-			'fields'   => $fields,
-			'products' => $products,
+			'fields'    => $fields,
+			'products'  => $products,
 			// Several products can be chosen (checkboxes) rather than one.
-			'multiple' => self::bool( $attributes['productMultiple'] ?? false ),
-			'privacy'  => $consent( 'privacy', true ),
-			'terms'    => $consent( 'terms', false ),
+			'multiple'  => self::bool( $attributes['productMultiple'] ?? false ),
+			'questions' => self::questions( $attributes['questions'] ?? array() ),
+			'privacy'   => $consent( 'privacy', true ),
+			'terms'     => $consent( 'terms', false ),
 		);
+	}
+
+	/**
+	 * The block's own questions, cleaned: ones without a label, and dropdowns without
+	 * choices, are left out.
+	 *
+	 * @param mixed $value List of {label, type, required, options (one per line, or a list), field (Invoice Ninja quote custom field 1 to 4, 0 for none)}.
+	 * @return list<array{label: string, type: string, required: bool, options: list<string>, field: int}>
+	 */
+	public static function questions( mixed $value ): array {
+		$out  = array();
+		$used = array();
+		foreach ( is_array( $value ) ? $value : array() as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$label   = is_scalar( $row['label'] ?? '' ) ? mb_substr( sanitize_text_field( (string) ( $row['label'] ?? '' ) ), 0, 120 ) : '';
+			$type    = is_string( $row['type'] ?? null ) && isset( self::QUESTION_TYPES[ $row['type'] ] ) ? $row['type'] : 'text';
+			$lines   = $row['options'] ?? '';
+			$lines   = is_array( $lines ) ? $lines : ( is_scalar( $lines ) ? explode( "\n", (string) $lines ) : array() );
+			$options = array();
+			foreach ( 'select' === $type ? $lines : array() as $line ) {
+				$line = is_scalar( $line ) ? trim( mb_substr( sanitize_text_field( (string) $line ), 0, self::QUESTION_TYPES['select'] ) ) : '';
+				if ( '' !== $line && ! in_array( $line, $options, true ) ) {
+					$options[] = $line;
+				}
+			}
+			if ( '' === $label || ( 'select' === $type && ! $options ) ) {
+				continue;
+			}
+			$field = (int) ( is_scalar( $row['field'] ?? 0 ) ? $row['field'] ?? 0 : 0 );
+			// Each custom field holds one answer: the first question to ask for it gets it.
+			$field = $field >= 1 && $field <= 4 && ! isset( $used[ $field ] ) ? $field : 0;
+			if ( $field > 0 ) {
+				$used[ $field ] = true;
+			}
+			$out[] = array(
+				'label'    => $label,
+				'type'     => $type,
+				'required' => self::bool( $row['required'] ?? false ),
+				'options'  => array_slice( $options, 0, self::MAX_CHOICES ),
+				'field'    => $field,
+			);
+		}
+		return array_slice( $out, 0, self::MAX_QUESTIONS );
+	}
+
+	/**
+	 * Check the answers to the block's own questions, sent as q1, q2 and so on.
+	 *
+	 * @param array<string, mixed> $config Config.
+	 * @param array<string, mixed> $input  Submitted values.
+	 * @return array{0: list<array{label: string, value: string, field: int}>, 1: array<string, string>} Answers given, and errors.
+	 */
+	private static function answers( array $config, array $input ): array {
+		$answers = array();
+		$errors  = array();
+		foreach ( array_values( (array) ( $config['questions'] ?? array() ) ) as $i => $question ) {
+			$name  = 'q' . ( $i + 1 );
+			$type  = (string) $question['type'];
+			$raw   = $input[ $name ] ?? '';
+			$value = is_scalar( $raw ) ? trim( (string) $raw ) : '';
+			$value = 'textarea' === $type ? sanitize_textarea_field( $value ) : sanitize_text_field( $value );
+			$max   = self::QUESTION_TYPES[ $type ] ?? 200;
+			if ( '' === $value ) {
+				if ( ! empty( $question['required'] ) ) {
+					/* translators: %s: the question */
+					$errors[ $name ] = sprintf( __( 'Please answer: %s', 'invoiceninja' ), $question['label'] );
+				}
+				continue;
+			}
+			if ( mb_strlen( $value ) > $max ) {
+				/* translators: %d: maximum number of characters */
+				$errors[ $name ] = sprintf( __( 'Use %d characters or fewer.', 'invoiceninja' ), $max );
+			} elseif ( 'number' === $type && ! preg_match( '/^-?\d[\d\s.,\x{00A0}\x{202F}\']*$/u', $value ) ) {
+				$errors[ $name ] = __( 'Enter a number.', 'invoiceninja' );
+			} elseif ( 'select' === $type && ! in_array( $value, (array) $question['options'], true ) ) {
+				$errors[ $name ] = __( 'Choose one of the listed options.', 'invoiceninja' );
+			} else {
+				$answers[] = array(
+					// The admin's own words as plain text: cleaning turned "< 10 seats" into "&lt; 10 seats".
+					'label' => wp_specialchars_decode( (string) $question['label'] ),
+					'value' => 'select' === $type ? wp_specialchars_decode( $value ) : $value,
+					'field' => (int) $question['field'],
+				);
+			}
+		}
+		return array( $answers, $errors );
 	}
 
 	/**
@@ -142,7 +249,7 @@ final class FormConfig {
 	 * @param string               $secret Signing secret.
 	 */
 	public static function sign( array $config, int $time, #[\SensitiveParameter] string $secret ): string {
-		$data = self::base64( (string) wp_json_encode( array( $config, $time ) ) );
+		$data = self::base64( (string) wp_json_encode( array( $config, $time ), JSON_UNESCAPED_UNICODE ) );
 		return $data . '.' . hash_hmac( 'sha256', 'quote_form|' . $data, $secret );
 	}
 
@@ -155,7 +262,7 @@ final class FormConfig {
 	 */
 	public static function verify( string $token, #[\SensitiveParameter] string $secret ): ?array {
 		$parts = explode( '.', $token );
-		if ( 2 !== count( $parts ) || strlen( $token ) > 8000 ) {
+		if ( 2 !== count( $parts ) || strlen( $token ) > self::MAX_TOKEN ) {
 			return null;
 		}
 		[ $data, $mac ] = $parts;
@@ -178,7 +285,7 @@ final class FormConfig {
 	 * @param array<string, mixed> $config Config from fromAttributes().
 	 * @param array<string, mixed> $input  Submitted values.
 	 * @param int|null             $now    Now (for tests).
-	 * @return array{values: array<string, string>, consents: array<string, bool>, errors: array<string, string>}
+	 * @return array{values: array<string, string>, answers: list<array{label: string, value: string, field: int}>, consents: array<string, bool>, errors: array<string, string>}
 	 */
 	public static function validate( array $config, array $input, ?int $now = null ): array {
 		$now    = $now ?? time();
@@ -225,6 +332,13 @@ final class FormConfig {
 			}
 			$values[ $name ] = 'email' === $name ? strtolower( $value ) : $value;
 		}
+		[ $answers, $wrong ] = self::answers( $config, $input );
+		if ( isset( $errors['message'] ) ) {
+			// In the form's order: the questions come just before the message.
+			$wrong['message'] = $errors['message'];
+			unset( $errors['message'] );
+		}
+		$errors  += $wrong;
 		$consents = array();
 		foreach ( array( 'privacy', 'terms' ) as $which ) {
 			$page = (int) ( $config[ $which ]['page'] ?? 0 );
@@ -240,6 +354,7 @@ final class FormConfig {
 		}
 		return array(
 			'values'   => $values,
+			'answers'  => $answers,
 			'consents' => $consents,
 			'errors'   => $errors,
 		);
@@ -247,7 +362,7 @@ final class FormConfig {
 
 	/**
 	 * The products chosen: one answer, or with "multiple" any number of them, each one of
-	 * the form's products or "Not sure yet".
+	 * the form's products or "Not sure yet", which only counts on its own.
 	 *
 	 * @param array<string, mixed> $config   Config.
 	 * @param mixed                $raw      Submitted value: a string, or a list of them.
@@ -274,6 +389,9 @@ final class FormConfig {
 		if ( $invalid ) {
 			return array( array(), $multiple ? __( 'Choose from the listed options.', 'invoiceninja' ) : __( 'Choose one of the listed options.', 'invoiceninja' ) );
 		}
+		if ( count( $chosen ) > 1 ) {
+			$chosen = array_values( array_diff( $chosen, array( self::NOT_SURE ) ) );
+		}
 		if ( ! $chosen && $required ) {
 			return array( array(), self::requiredMessage( 'product' ) );
 		}
@@ -288,6 +406,26 @@ final class FormConfig {
 	 */
 	public static function chosen( string $value ): array {
 		return array_values( array_filter( array_map( 'trim', explode( ',', $value ) ), static fn( string $id ): bool => '' !== $id ) );
+	}
+
+	/**
+	 * The answers to the block's own questions saved with a lead.
+	 *
+	 * @param array<string, mixed> $fields Lead fields.
+	 * @return list<array{label: string, value: string, field: int}>
+	 */
+	public static function savedAnswers( array $fields ): array {
+		$out = array();
+		foreach ( is_array( $fields['answers'] ?? null ) ? $fields['answers'] : array() as $answer ) {
+			if ( is_array( $answer ) && '' !== (string) ( $answer['value'] ?? '' ) ) {
+				$out[] = array(
+					'label' => (string) ( $answer['label'] ?? '' ),
+					'value' => (string) $answer['value'],
+					'field' => (int) ( $answer['field'] ?? 0 ),
+				);
+			}
+		}
+		return $out;
 	}
 
 	/**

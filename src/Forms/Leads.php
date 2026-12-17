@@ -62,7 +62,7 @@ final class Leads {
 	/**
 	 * Save a new lead.
 	 *
-	 * @param array<string, string> $fields   Submitted fields.
+	 * @param array<string, mixed>  $fields   Submitted fields (answers: the block's own questions).
 	 * @param array<string, mixed>  $consents Consents.
 	 * @param string                $status   queued or spam.
 	 * @param string                $source   The page it was sent from.

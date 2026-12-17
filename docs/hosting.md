@@ -16,8 +16,10 @@ It covers GitHub issue #16.
    (`[invoiceninja_subscribe id="…"]`). Pair a monthly plan with its yearly version to get a toggle.
 3. **Purchases report back to WordPress.** In *Invoice Ninja → Settings → Subscriptions* on the WordPress
    side, click **Send purchases to this site** for each plan. The plugin sets the subscription's webhook
-   URL, method, secret header and return page in Invoice Ninja, and remembers what was there before (it
-   puts it back when you turn this off, disconnect, deactivate or uninstall the plugin).
+   URL, method and secret header in Invoice Ninja, and remembers what was there before (it
+   puts it back when you turn this off, disconnect, deactivate or uninstall the plugin). Buyers then go to
+   the subscription's own Return URL if it had one, otherwise to the plugin's thank-you page; change it under
+   **After a purchase, go to**. (Subscriptions connected before 2.5.0 keep using the plugin's page until you do.)
 4. **WordPress tells your provisioning system.** Enter a **Provisioning URL** for the plan. Every lifecycle
    event is POSTed there as signed JSON, one customer's events in the order they happened, retried for
    about eight hours if your system is down, and logged under *Status → Activity*.

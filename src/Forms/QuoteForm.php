@@ -128,6 +128,8 @@ final class QuoteForm {
 			'email'      => 'email',
 			'phone'      => 'tel',
 		);
+		$details  = filter_var( $attributes['productDetails'] ?? false, FILTER_VALIDATE_BOOLEAN );
+		$dialogs  = '';
 		$rendered = array();
 		foreach ( FormConfig::FIELDS as $name => $unused ) {
 			unset( $unused );
@@ -144,10 +146,16 @@ final class QuoteForm {
 			$class    = 'invoiceninja-field invoiceninja-field--' . esc_attr( str_replace( '_', '-', $name ) );
 			if ( 'product' === $name ) {
 				$options = array();
+				$more    = array();
 				foreach ( $config['products'] as $product_id ) {
 					$info = $this->plugin->cart->quotable( $product_id );
 					if ( null !== $info ) {
 						$options[ $product_id ] = (string) $info['title'];
+						if ( $details ) {
+							[ $button, $dialog ] = $this->productDetails( (int) $info['post_id'], (string) $info['title'], $id . '-about-' . count( $options ) );
+							$more[ $product_id ] = $button;
+							$dialogs            .= $dialog;
+						}
 					}
 				}
 				$options[ FormConfig::NOT_SURE ] = __( 'Not sure yet', 'invoiceninja' );
@@ -157,13 +165,13 @@ final class QuoteForm {
 					$n     = 0;
 					foreach ( $options as $value => $title ) {
 						$chip_id = 0 === $n++ ? $id : $id . '-' . $n;
-						$chips  .= '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="checkbox" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" data-multiple aria-describedby="' . esc_attr( $id . '-error' ) . '"><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>';
+						$chips  .= ( empty( $more[ $value ] ) ? '' : '<span class="invoiceninja-chipset">' ) . '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="checkbox" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" data-multiple' . ( FormConfig::NOT_SURE === $value ? ' data-alone' : '' ) . ' aria-describedby="' . esc_attr( $id . '-error' ) . '"><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>' . ( empty( $more[ $value ] ) ? '' : $more[ $value ] . '</span>' );
 					}
 					$hint              = '<span class="invoiceninja-muted"> ' . esc_html__( '(choose any)', 'invoiceninja' ) . '</span>';
 					$rendered[ $name ] = '<fieldset class="' . $class . ' invoiceninja-choice" data-field="product"' . ( $field['required'] ? ' aria-required="true"' : '' ) . '><legend class="invoiceninja-choice__legend">' . esc_html( $labels[ $name ] ) . ( $field['required'] ? $hint : $optional ) . '</legend><div class="invoiceninja-chips">' . $chips . '</div>' . $error . '</fieldset>';
 					continue;
 				}
-				if ( self::useChips( (string) ( $attributes['productDisplay'] ?? 'auto' ), count( $options ) ) ) {
+				if ( $details || self::useChips( (string) ( $attributes['productDisplay'] ?? 'auto' ), count( $options ) ) ) {
 					// A radio group drawn as chips: works without JavaScript and with arrow keys.
 					$chips = '';
 					$n     = 0;
@@ -171,7 +179,7 @@ final class QuoteForm {
 						$chip_id = 0 === $n++ ? $id : $id . '-' . $n;
 						// Only a required question with a single answer starts answered ("Not sure yet" is always offered, so in practice nothing is).
 						$checked = $field['required'] && 1 === count( $options ) ? ' checked' : '';
-						$chips  .= '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="radio" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" aria-describedby="' . esc_attr( $id . '-error' ) . '"' . ( $field['required'] ? ' required' : '' ) . $checked . '><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>';
+						$chips  .= ( empty( $more[ $value ] ) ? '' : '<span class="invoiceninja-chipset">' ) . '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="radio" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" aria-describedby="' . esc_attr( $id . '-error' ) . '"' . ( $field['required'] ? ' required' : '' ) . $checked . '><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>' . ( empty( $more[ $value ] ) ? '' : $more[ $value ] . '</span>' );
 					}
 					$rendered[ $name ] = '<fieldset class="' . $class . ' invoiceninja-choice" data-field="product"' . ( $field['required'] ? ' aria-required="true"' : '' ) . '><legend class="invoiceninja-choice__legend">' . esc_html( $labels[ $name ] ) . $optional . '</legend><div class="invoiceninja-chips">' . $chips . '</div>' . $error . '</fieldset>';
 					continue;
@@ -201,7 +209,14 @@ final class QuoteForm {
 				unset( $rendered[ $b ] );
 			}
 		}
+		// The block's own questions come just before the message.
+		$message = $rendered['message'] ?? '';
+		unset( $rendered['message'] );
 		$html = implode( '', $rendered );
+		foreach ( $config['questions'] as $i => $question ) {
+			$html .= $this->question( $question, 'q' . ( $i + 1 ), $prefix );
+		}
+		$html .= $message;
 		foreach ( array( 'privacy', 'terms' ) as $which ) {
 			$page = $this->consentPage( (int) $config[ $which ]['page'] );
 			if ( null === $page ) {
@@ -233,9 +248,93 @@ final class QuoteForm {
 			. '<p class="invoiceninja-actions"><button type="submit" class="wp-element-button">' . esc_html( '' !== $submit ? $submit : __( 'Send request', 'invoiceninja' ) ) . '</button></p>'
 			. ( '' !== $reply ? '<p class="invoiceninja-muted invoiceninja-quote-form__reply">' . esc_html( $reply ) . '</p>' : '' )
 			. '<noscript><p>' . esc_html__( 'This form needs JavaScript. Please turn it on, or email us instead.', 'invoiceninja' ) . '</p></noscript>'
-			. '</form>'
+			. '</form>' . $dialogs
 			. '<div class="invoiceninja-quote-form__done" tabindex="-1" hidden></div>'
 			. '</div>';
+	}
+
+	/**
+	 * One of the block's own questions.
+	 *
+	 * @param array{label: string, type: string, required: bool, options: list<string>, field: int} $question Question.
+	 * @param string                                                                                $name     Input name.
+	 * @param string                                                                                $prefix   Id prefix.
+	 */
+	private function question( array $question, string $name, string $prefix ): string {
+		$id    = $prefix . $name;
+		$attrs = ' id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" aria-describedby="' . esc_attr( $id . '-error' ) . '"' . ( $question['required'] ? ' required aria-required="true"' : '' );
+		$max   = ' maxlength="' . (int) FormConfig::QUESTION_TYPES[ $question['type'] ] . '"';
+		if ( 'select' === $question['type'] ) {
+			$control = '<select' . $attrs . '><option value="">' . esc_html__( 'Choose…', 'invoiceninja' ) . '</option>';
+			foreach ( $question['options'] as $option ) {
+				$control .= '<option value="' . esc_attr( $option ) . '">' . esc_html( $option ) . '</option>';
+			}
+			$control .= '</select>';
+		} elseif ( 'textarea' === $question['type'] ) {
+			$control = '<textarea' . $attrs . ' rows="3"' . $max . '></textarea>';
+		} else {
+			$control = '<input type="text"' . ( 'number' === $question['type'] ? ' inputmode="decimal"' : '' ) . $attrs . ' autocomplete="off"' . $max . '>';
+		}
+		return '<p class="invoiceninja-field invoiceninja-field--question" data-field="' . esc_attr( $name ) . '"><label for="' . esc_attr( $id ) . '">' . esc_html( $question['label'] )
+			. ( $question['required'] ? '' : ' <span class="invoiceninja-muted">' . esc_html__( '(optional)', 'invoiceninja' ) . '</span>' ) . '</label>'
+			. $control . '<span class="invoiceninja-field__error" id="' . esc_attr( $id . '-error' ) . '" hidden></span></p>';
+	}
+
+	/**
+	 * A product's "Learn more" button and the dialog it opens (forms.js), or two empty strings
+	 * when there is nothing to show beyond the name.
+	 *
+	 * @param int    $post_id Product post.
+	 * @param string $title   Product name.
+	 * @param string $id      Dialog id.
+	 * @return array{0: string, 1: string}
+	 */
+	private function productDetails( int $post_id, string $title, string $id ): array {
+		$text  = trim( wp_kses_post( strip_shortcodes( (string) get_post_field( 'post_content', $post_id ) ) ) );
+		$image = (string) get_the_post_thumbnail(
+			$post_id,
+			'medium_large',
+			array(
+				'class'   => 'invoiceninja-about__image',
+				'loading' => 'lazy',
+				'alt'     => '',
+			)
+		);
+		if ( '' === $text && '' === $image ) {
+			return array( '', '' );
+		}
+		return array(
+			'<button type="button" class="invoiceninja-linkbutton invoiceninja-about__open" aria-haspopup="dialog" data-about="' . esc_attr( $id ) . '">' . esc_html__( 'Learn more', 'invoiceninja' ) . '<span class="invoiceninja-sr"> ' . esc_html( $title ) . '</span></button>',
+			'<dialog class="invoiceninja-about" id="' . esc_attr( $id ) . '" aria-labelledby="' . esc_attr( $id . '-title' ) . '">'
+				. '<h3 class="invoiceninja-about__title" tabindex="-1" autofocus id="' . esc_attr( $id . '-title' ) . '">' . esc_html( $title ) . '</h3>'
+				. $image . '<div class="invoiceninja-about__text">' . wpautop( $text ) . '</div>'
+				. '<p class="invoiceninja-actions"><button type="button" class="wp-element-button" data-about-close>' . esc_html__( 'Close', 'invoiceninja' ) . '</button></p></dialog>',
+		);
+	}
+
+	/**
+	 * GET /quote-requests/me: what this site knows about the logged-in visitor, to fill the
+	 * form in. Fetched by forms.js rather than printed in the page, which may be cached.
+	 */
+	public function me(): \WP_REST_Response {
+		$user   = get_userdata( Checkout::userId() );
+		$values = $user ? array(
+			'first_name' => (string) $user->first_name,
+			'last_name'  => (string) $user->last_name,
+			'email'      => (string) $user->user_email,
+			'phone'      => (string) get_user_meta( (int) $user->ID, 'billing_phone', true ),
+		) : array();
+		/**
+		 * What the Quote Request Form starts with for a logged-in visitor. Only they see it.
+		 *
+		 * @since 2.5.0
+		 * @param array<string, string> $values first_name, last_name, email, phone.
+		 * @param int                   $user_id User.
+		 */
+		$values   = (array) apply_filters( 'invoiceninja_quote_form_prefill', $values, $user ? (int) $user->ID : 0 );
+		$response = new \WP_REST_Response( array( 'values' => (object) array_filter( array_map( static fn( $v ): string => is_scalar( $v ) ? (string) $v : '', $values ) ) ) );
+		$response->header( 'Cache-Control', 'no-store, private' );
+		return $response;
 	}
 
 	/**
@@ -389,8 +488,11 @@ final class QuoteForm {
 			);
 		}
 		$source = $this->source( $request );
-		$spam   = $busy || $this->isSpam( $values, $ip, $request, $source );
-		$id     = $this->leads->create( $values, $consents, $spam ? 'spam' : 'queued', $source );
+		$spam   = $busy || $this->isSpam( $values, $result['answers'], $ip, $request, $source );
+		if ( $result['answers'] ) {
+			$values['answers'] = $result['answers'];
+		}
+		$id = $this->leads->create( $values, $consents, $spam ? 'spam' : 'queued', $source );
 		if ( 0 === $id ) {
 			return Routes::fail( 'not_saved', __( "We couldn't save your request. Please try again, or email us.", 'invoiceninja' ), 500 );
 		}
@@ -489,11 +591,12 @@ final class QuoteForm {
 	 * Ask Akismet, when it's active and set up.
 	 *
 	 * @param array<string, string> $values  Values.
+	 * @param list<array{label: string, value: string, field: int}> $answers Answers to the block's own questions.
 	 * @param string                $ip      Visitor IP.
 	 * @param \WP_REST_Request      $request Request.
 	 * @param string                $source  Page.
 	 */
-	private function isSpam( array $values, string $ip, \WP_REST_Request $request, string $source ): bool {
+	private function isSpam( array $values, array $answers, string $ip, \WP_REST_Request $request, string $source ): bool {
 		$spam = false;
 		if ( class_exists( 'Akismet' ) && is_callable( array( 'Akismet', 'get_api_key' ) ) && call_user_func( array( 'Akismet', 'get_api_key' ) ) ) {
 			$query    = call_user_func(
@@ -507,7 +610,7 @@ final class QuoteForm {
 					'comment_type'         => 'contact-form',
 					'comment_author'       => trim( $values['first_name'] . ' ' . $values['last_name'] ),
 					'comment_author_email' => $values['email'],
-					'comment_content'      => $values['message'],
+					'comment_content'      => trim( $values['message'] . "\n" . implode( "\n", array_column( $answers, 'value' ) ) ),
 					'blog_lang'            => get_locale(),
 					'blog_charset'         => get_option( 'blog_charset' ),
 				)
@@ -521,8 +624,9 @@ final class QuoteForm {
 		 * @since 2.0.0
 		 * @param bool                  $spam   From Akismet, when active.
 		 * @param array<string, string> $values Submitted fields.
+		 * @param array                 $answers Answers to the block's own questions: label, value, field (since 2.5.0).
 		 */
-		return (bool) apply_filters( 'invoiceninja_quote_request_spam', $spam, $values );
+		return (bool) apply_filters( 'invoiceninja_quote_request_spam', $spam, $values, $answers );
 	}
 
 	/**

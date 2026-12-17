@@ -79,7 +79,7 @@ final class QuotePayload {
 	 * private_notes: what the requester sent that the quote itself doesn't show, plus the marker.
 	 *
 	 * @param string                $marker   Marker.
-	 * @param array<string, string> $fields   Submitted fields.
+	 * @param array<string, mixed>  $fields   Submitted fields.
 	 * @param array<string, mixed>  $consents Consents (which => {at, title}).
 	 * @param string                $site     Site host.
 	 * @param bool                  $on_line  Whether the quantity is already the line item's quantity.
@@ -105,6 +105,9 @@ final class QuotePayload {
 			/* translators: %s: date (YYYY-MM-DD) */
 			$lines[] = sprintf( __( 'Needed by: %s', 'invoiceninja' ), $fields['needed_by'] );
 		}
+		foreach ( FormConfig::savedAnswers( $fields ) as $answer ) {
+			$lines[] = $answer['label'] . ( preg_match( '/[:?]$/', $answer['label'] ) ? ' ' : ': ' ) . $answer['value'];
+		}
 		foreach ( $consents as $consent ) {
 			if ( is_array( $consent ) && ! empty( $consent['agreed'] ) ) {
 				/* translators: 1: page title, 2: date and time (UTC) */
@@ -123,9 +126,10 @@ final class QuotePayload {
 	 * @param string                                                     $private_notes Notes with the marker.
 	 * @param list<array{product_key: string, notes?: string, price: float, quantity?: int}> $products The chosen products (prices from our synced copy, never the browser), each with the quantity asked for.
 	 * @param list<string>                                               $tag_ids       Existing tag ids (empty: no tags sent).
+	 * @param list<array{label: string, value: string, field: int}>      $answers       Answers to the block's own questions: one with a field (1 to 4) fills that custom field too.
 	 * @return array<string, mixed>
 	 */
-	public static function quoteBody( string $client_id, string $public_notes, string $private_notes, array $products, array $tag_ids ): array {
+	public static function quoteBody( string $client_id, string $public_notes, string $private_notes, array $products, array $tag_ids, array $answers = array() ): array {
 		$body = array(
 			'client_id'     => $client_id,
 			'public_notes'  => $public_notes,
@@ -142,6 +146,11 @@ final class QuotePayload {
 				'cost'        => round( (float) ( $product['price'] ?? 0 ), 6 ),
 				'quantity'    => max( 1, (int) ( $product['quantity'] ?? 1 ) ),
 			);
+		}
+		foreach ( $answers as $answer ) {
+			if ( $answer['field'] >= 1 && $answer['field'] <= 4 ) {
+				$body[ 'custom_value' . $answer['field'] ] = $answer['value'];
+			}
 		}
 		if ( $tag_ids ) {
 			// Sending tags replaces the quote's tag list; a new quote has none to lose.

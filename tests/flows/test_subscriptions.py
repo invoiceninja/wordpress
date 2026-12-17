@@ -285,11 +285,28 @@ def opting_in_sets_and_restores_webhook_configuration():
     check(cfg['post_purchase_url'] == ours, 'callback URL set', cfg)
     check(cfg['post_purchase_rest_method'] == 'post', 'REST method set to post', cfg)
     check(cfg['post_purchase_headers'] == {'X-Invoiceninja-Secret': callback_secret()}, 'secret header (an array)', cfg)
-    check(cfg['return_url'].endswith('?invoiceninja=subscribed'), 'return page set', cfg)
+    check(cfg['return_url'] == 'https://legacy.test/thanks', 'the thank-you page it already had is kept', cfg)
     puts = [c for c in api_calls() if c['method'] == 'PUT' and c['url'].endswith('/subscriptions/SUBM')]
     check(puts and json.loads(puts[0]['body']).get('steps'), 'steps sent with the update (Invoice Ninja requires them)', describe(puts))
     item = next(i for i in r['items'] if i['id'] == 'SUBM')
     check(item['connected'] and item['callback'] == 'here', 'shown as connected', item)
+    check(item['return_url'] == 'https://legacy.test/thanks', 'with the page buyers go to', item)
+
+    status, r = b.api('POST', '/admin/subscriptions/SUBM', {'return_url': 'not a url'})
+    check(status == 400 and r['code'] == 'invalid_url', 'the thank-you page must be a web address', r)
+    status, r = b.api('POST', '/admin/subscriptions/SUBM', {'return_url': 'https://shop.test/welcome/'})
+    check(status == 200 and mock_config('SUBM')['return_url'] == 'https://shop.test/welcome/', 'a chosen page is set in Invoice Ninja', r)
+    status, r = b.api('POST', '/admin/subscriptions/SUBM', {'return_url': ''})
+    check(status == 200 and mock_config('SUBM')['return_url'].endswith('?invoiceninja=subscribed'), "empty: this plugin's page", r)
+    moved = dict(mock_config('SUBM'), post_purchase_url='https://panel.test/hook')
+    ours_cfg = mock_config('SUBM')
+    setcfg = lambda cfg: wp_eval("$c = (array) get_option('in_mock_subscription_config', array()); $c['SUBM'] = json_decode(" + php(json.dumps(cfg)) + ", true); update_option('in_mock_subscription_config', $c, false);")
+    setcfg(moved)
+    status, r = b.api('POST', '/admin/subscriptions/SUBM', {'return_url': 'https://shop.test/welcome/'})
+    check(status == 409 and r['code'] == 'changed' and mock_config('SUBM') == moved, 'a change made in Invoice Ninja is never overwritten by saving the page', r)
+    setcfg(ours_cfg)
+    status, r = b.api('POST', '/admin/subscriptions/SUBT', {'return_url': 'https://shop.test/welcome/'})
+    check(status == 409 and r['code'] == 'not_connected', 'only for a connected subscription', r)
 
     status, r = b.api('POST', '/admin/subscriptions/SUBW', {'connected': True})
     check(status == 409 and r['code'] == 'other_wordpress', 'refused: it reports to another WordPress site', r)
@@ -298,6 +315,8 @@ def opting_in_sets_and_restores_webhook_configuration():
 
     status, r = b.api('POST', '/admin/subscriptions/SUBM', {'connected': False})
     check(status == 200 and mock_config('SUBM') == LEGACY, 'opt-out restores the original', mock_config('SUBM'))
+    item = next(i for i in r['items'] if i['id'] == 'SUBM')
+    check(not item['connected'] and item['callback'] == 'other' and item['own_return_url'] == LEGACY['return_url'], 'and the list shows it at once', item)
 
     # Invoice Ninja refuses a callback address it can't reach (private or local): say so plainly
     option('in_mock_subscription_bad_url', '1')

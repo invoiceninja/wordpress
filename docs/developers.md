@@ -57,7 +57,8 @@ The hook API follows semantic versioning: names and payload shapes don't change 
 | `invoiceninja_captcha` | filter | `bool $ok, array $input, string $form` | Add a CAPTCHA to the Quote Request Form (`$form` is `quote_form`) |
 | `invoiceninja_checkout_captcha` | filter | `bool $ok, array $input` | Add a CAPTCHA to checkout, checked before the email code is sent. Checkout sends no CAPTCHA token itself, so your CAPTCHA must add its own field to the request (since 2.0.1; 2.0.0 used `invoiceninja_captcha` with `checkout`) |
 | `invoiceninja_pay_invoice_captcha` | filter | `bool $ok, array $input` | Add a CAPTCHA to Pay Invoice, the same way (since 2.0.1; 2.0.0 used `invoiceninja_captcha` with `pay_invoice`) |
-| `invoiceninja_quote_request_spam` | filter | `bool $spam, array $fields` | Your own spam check |
+| `invoiceninja_quote_request_spam` | filter | `bool $spam, array $fields, array $answers` | Your own spam check (`$answers`: the form's own questions, with `label` and `value`) |
+| `invoiceninja_quote_form_prefill` | filter | `array $values, int $user_id` | What the form starts with for a logged-in visitor: `first_name`, `last_name`, `email`, `phone` |
 | `invoiceninja_quote_form_min_seconds` | filter | `int $seconds` | Minimum time to fill the form |
 | `invoiceninja_pay_invoice_min_seconds` | filter | `int $seconds` | Minimum time to fill the Pay Invoice form |
 | `invoiceninja_quote_tags` / `invoiceninja_quote_request_body` | filter | `array $names, array $lead` / `array $body, array $lead` | Change the quote's tags or body |

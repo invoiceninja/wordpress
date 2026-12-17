@@ -14,6 +14,7 @@
 
 	function SubscriptionRow( { item, onChange, onNote, canAct } ) {
 		const [ relay, setRelay ] = useState( item.relay_url || '' );
+		const [ after, setAfter ] = useState( item.return_url || '' );
 		const [ busy, setBusy ] = useState( '' );
 		const [ message, setMessage ] = useState( '' );
 		const run = async ( what, data ) => {
@@ -22,6 +23,10 @@
 			try {
 				const r = await api( '/admin/subscriptions/' + encodeURIComponent( item.id ), { method: 'POST', data } );
 				onChange( r );
+				if ( what === 'connect' ) {
+					// Connecting keeps the thank-you page set in Invoice Ninja: show it.
+					setAfter( ( r.items.find( ( i ) => i.id === item.id ) || {} ).return_url || '' );
+				}
 				if ( what === 'hidden' ) {
 					// The row moves out of (or into) the list, so the tab says what happened.
 					onNote( sprintf( item.hidden ? /* translators: %s: plan name */ __( '“%s” is shown on this site again.', 'invoiceninja' ) : /* translators: %s: plan name */ __( '“%s” is hidden from this site. Blocks leave it out and its Subscribe link stops working; customers who have it still see it in their account.', 'invoiceninja' ), item.name ) );
@@ -34,7 +39,7 @@
 			setBusy( '' );
 		};
 		let where = null;
-		if ( item.callback === 'here' ) {
+		if ( item.callback === 'here' && item.connected ) {
 			where = h( Pill, { tone: 'success' }, __( 'Reports to this site', 'invoiceninja' ) );
 		} else if ( item.callback === 'other_wordpress' ) {
 			where = h( Pill, { tone: 'warning' }, sprintf( /* translators: %s: host */ __( 'Reports to another WordPress site (%s)', 'invoiceninja' ), item.callback_host ) );
@@ -42,6 +47,7 @@
 			where = h( Pill, { tone: 'neutral' }, sprintf( /* translators: %s: host */ __( 'Has its own webhook (%s): kept and passed on', 'invoiceninja' ), item.callback_host ) );
 		}
 		const relayId = 'in-relay-' + item.id;
+		const afterId = 'in-after-' + item.id;
 		return h( 'tr', null,
 			h( 'td', null, h( 'strong', null, item.name ),
 				h( 'div', { className: 'in-muted' }, [ item.price + ( item.per ? ' ' + item.per : '' ), item.trial_days ? sprintf( /* translators: %d: days */ __( '%d-day trial', 'invoiceninja' ), item.trial_days ) : '' ].filter( Boolean ).join( ' · ' ) ),
@@ -55,7 +61,15 @@
 				canAct ? h( 'p', { className: 'in-row' },
 					item.connected
 						? h( Button, { busy: busy === 'connect', onClick: () => run( 'connect', { connected: false } ) }, __( 'Stop sending purchases here', 'invoiceninja' ) )
-						: h( Button, { primary: true, busy: busy === 'connect', disabled: item.callback === 'other_wordpress', onClick: () => run( 'connect', { connected: true } ) }, __( 'Send purchases to this site', 'invoiceninja' ) ) ) : null ),
+						: h( Button, { primary: true, busy: busy === 'connect', disabled: item.callback === 'other_wordpress', onClick: () => run( 'connect', { connected: true } ) }, __( 'Send purchases to this site', 'invoiceninja' ) ) ) : null,
+				! item.connected && item.own_return_url && item.callback !== 'other_wordpress' ? h( 'p', { className: 'in-muted' }, sprintf( /* translators: %s: web address */ __( 'Buyers keep going to %s after a purchase.', 'invoiceninja' ), item.own_return_url ) ) : null,
+				item.connected && item.callback === 'here' ? h( 'div', { className: 'in-separated' },
+					h( 'label', { htmlFor: afterId }, __( 'After a purchase, go to', 'invoiceninja' ) ),
+					h( 'div', { className: 'in-row' },
+						h( 'input', { id: afterId, type: 'url', className: 'in-grow', placeholder: 'https://example.com/welcome/', value: after, disabled: ! canAct, 'aria-describedby': afterId + '-help', onChange: ( e ) => setAfter( e.target.value ) } ),
+						canAct ? h( Button, { busy: busy === 'after', onClick: () => run( 'after', { return_url: after } ) }, __( 'Save', 'invoiceninja' ) ) : null ),
+					h( 'p', { id: afterId + '-help', className: 'description' }, __( 'Your own thank-you page. Empty shows the plugin’s page, with a link to the Account page.', 'invoiceninja' ) ),
+					! item.return_url && item.own_return_url ? h( 'p', { className: 'description' }, sprintf( /* translators: %s: web address */ __( 'Before it was connected, buyers went to %s.', 'invoiceninja' ), item.own_return_url ) ) : null ) : null ),
 			h( 'td', null,
 				h( 'label', { htmlFor: relayId, className: 'screen-reader-text' }, sprintf( /* translators: %s: plan name */ __( 'Provisioning URL for %s', 'invoiceninja' ), item.name ) ),
 				h( 'input', { id: relayId, type: 'url', className: 'regular-text', placeholder: 'https://panel.example.com/hooks/invoiceninja', value: relay, disabled: ! canAct, onChange: ( e ) => setRelay( e.target.value ) } ),
@@ -122,7 +136,7 @@
 		const rows = data.items.filter( ( i ) => showHidden || ! i.hidden ).sort( ( a, b ) => ( a.hidden ? 1 : 0 ) - ( b.hidden ? 1 : 0 ) );
 		return h( Fragment, null,
 			h( 'h2', null, __( 'Subscriptions', 'invoiceninja' ) ),
-			h( 'p', { className: 'in-muted' }, __( 'Sell your Invoice Ninja subscriptions (called Payment Links in Invoice Ninja) with the Pricing Table and Subscribe Button blocks. Send a subscription’s purchases to this site to get lifecycle events (purchased, trial, plan changed, paid, cancelled, suspended, resumed) and, optionally, signed updates for your provisioning system.', 'invoiceninja' ) ),
+			h( 'p', { className: 'in-muted' }, __( 'Sell your Invoice Ninja subscriptions (called Payment Links in Invoice Ninja) with the Pricing Table and Subscribe Button blocks. Send a subscription’s purchases to this site to get lifecycle events (purchased, trial, plan changed, paid, cancelled, suspended, resumed) and, optionally, signed updates for your provisioning system. This is optional: without it people can still buy, pay and see their plan in their account.', 'invoiceninja' ) ),
 			! data.enabled ? h( Notice, { type: 'warning' }, __( 'The Subscriptions feature is off. Turn it on under Features on the Home screen to show the blocks.', 'invoiceninja' ) ) : null,
 			! data.connected ? h( Notice, { type: 'warning' }, __( 'Connect Invoice Ninja first.', 'invoiceninja' ) ) : null,
 			data.connected && ! data.writes_allowed ? h( Notice, { type: 'warning' }, __( 'This site looks like a copy, so it may not change your subscriptions in Invoice Ninja. Allow orders from this site in Status → Tools first.', 'invoiceninja' ) ) : null,

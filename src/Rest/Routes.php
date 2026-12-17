@@ -45,6 +45,7 @@ final class Routes {
 		'/subscriptions/return',
 		'/quote-requests',
 		'/quote-requests/start',
+		'/quote-requests/me',
 		'/pay-invoice',
 		'/account',
 		'/account/(?P<tab>invoices|quotes|payments|credits|subscriptions)',

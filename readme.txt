@@ -100,6 +100,16 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.5.0 =
+* New: add your own questions to the Quote Request Form (short text, number, long text or a dropdown), such as the number of seats. Answers are saved with the request, go in the quote's private notes, and can also fill one of the quote's custom fields in Invoice Ninja.
+* New: Learn more links beside the products in the Quote Request Form open the product's photo and description without leaving the page. Off until you turn them on in the block.
+* New: the Quote Request Form fills in the name, email and phone of logged-in users.
+* New: choose the page people go to after buying a subscription, for each subscription that sends its purchases to this site (Settings → Subscriptions). Connecting a subscription now keeps the Return URL it already has in Invoice Ninja.
+* Improved: with several products allowed, choosing "Not sure yet" clears the other choices, and the other way round.
+* Improved: Settings → Forms explains that the form's options are in the Quote Request Form block, and which of them the shortcode takes.
+* Fix: after you stopped sending a subscription's purchases to this site, Settings → Subscriptions could still show "Reports to this site" for up to an hour.
+* Fix: buttons in Settings with a label too long for one line were too tall.
+
 = 2.4.0 =
 * New: the Pricing Table can show what's included in a comparison table below the plans, with every perk listed once and a check or a cross for each plan (Show what's included in the block's Settings).
 * New: Settings → Subscriptions → Don't suggest other plans at checkout. Invoice Ninja's standard purchase page lists every other plan in the same group under "You might be interested in the following". With this on, Subscribe buttons use Invoice Ninja's v2 purchase page, which leaves that list out.
