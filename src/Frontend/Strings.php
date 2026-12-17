@@ -77,6 +77,7 @@ final class Strings {
 			'change'           => __( 'Change', 'invoiceninja' ),
 			'code'             => __( '6-digit code', 'invoiceninja' ),
 			'codeHelp'         => __( "Type or paste it. We'll place your order as soon as all 6 digits are in.", 'invoiceninja' ),
+			'codeShort'        => __( 'Enter all 6 digits of the code.', 'invoiceninja' ),
 			'remember'         => __( 'Remember this device for 30 days', 'invoiceninja' ),
 			'rememberHint'     => __( '(untick on a shared computer)', 'invoiceninja' ),
 			'confirmOrder'     => __( 'Confirm and place order', 'invoiceninja' ),

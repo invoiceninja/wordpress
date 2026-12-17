@@ -867,6 +867,19 @@
 			] } ) );
 	}
 
+	// The page Request quote buttons open, with the product already chosen in its form.
+	function QuotePage( { value, on, onChange } ) {
+		const pages = boot.quotePages || [];
+		const chosen = pages.find( ( p ) => p.id === value );
+		return h( Fragment, null,
+			h( 'select', { id: 'in-quote-page', value: String( chosen ? value : 0 ), 'aria-describedby': 'in-quote-page-help', onChange: ( e ) => onChange( parseInt( e.target.value, 10 ) || 0 ) },
+				h( 'option', { value: '0' }, __( 'No button', 'invoiceninja' ) ),
+				pages.map( ( p ) => h( 'option', { key: p.id, value: String( p.id ) }, p.form ? sprintf( /* translators: %s: page title */ __( '%s (has the form)', 'invoiceninja' ), p.title ) : p.title ) ) ),
+			h( 'p', { className: 'description', id: 'in-quote-page-help' }, __( 'Choose the page with your Quote Request Form. Products in the shop and on their own pages get a button that opens it with that product already chosen. It works with Online ordering off too.', 'invoiceninja' ) ),
+			chosen && ! on ? h( 'p', { className: 'description' }, h( 'strong', null, __( 'Quote Request Form is off, so the button doesn’t show. Turn it on under Features on the Home screen.', 'invoiceninja' ) ) ) : null,
+			chosen && on && ! chosen.form ? h( 'p', { className: 'description' }, h( 'strong', null, __( 'We couldn’t find a Quote Request Form on this page. Add the block to it.', 'invoiceninja' ) ) ) : null );
+	}
+
 	function AdvancedSettings( { section } ) {
 		const [ s, setS ] = useState( boot.settings );
 		const [ busy, setBusy ] = useState( false );
@@ -885,7 +898,7 @@
 				if ( ! store.abandoned_enabled && ! ( parseInt( store.abandoned_days, 10 ) >= 1 ) ) {
 					store.abandoned_days = ( boot.settings.store && boot.settings.store.abandoned_days ) || 14;
 				}
-				const data = section === 'store' ? { store } : Object.assign( {}, s, { store: undefined } );
+				const data = section === 'store' ? { store, product_page: s.product_page, pages: { quote: s.pages.quote } } : Object.assign( {}, s, { store: undefined } );
 				if ( section !== 'store' && ! boot.can.manageSite ) {
 					// Only site administrators may send these; leave them out so the rest saves.
 					delete data.email;
@@ -937,7 +950,15 @@
 					row( __( 'Products', 'invoiceninja' ), null, h( 'p', { className: 'in-flush' }, interpolate(
 						/* translators: keep <a> and </a>: they link to the Products screen. */
 						__( 'All Invoice Ninja products sync here. To keep one off this site, use Hide from site in <a>Products</a>. It stays in Invoice Ninja.', 'invoiceninja' ),
-						{ a: h( 'a', { href: 'edit.php?post_type=invoiceninja_product' } ) } ) ) ) ) ),
+						{ a: h( 'a', { href: 'edit.php?post_type=invoiceninja_product' } ) } ) ) ),
+					legacy ? null : row( __( 'Product pages', 'invoiceninja' ), null, h( 'fieldset', null,
+						h( 'legend', { className: 'screen-reader-text' }, __( 'What a product’s own page shows', 'invoiceninja' ) ),
+						[ [ 'image', __( 'Photos', 'invoiceninja' ) ], [ 'price', __( 'Price', 'invoiceninja' ) ], [ 'stock', __( 'Stock left (when low)', 'invoiceninja' ) ], [ 'description', __( 'Description', 'invoiceninja' ) ],
+							[ 'button', s.store.mode === 'buy_now' ? __( '“Buy now” button', 'invoiceninja' ) : __( '“Add to cart” button', 'invoiceninja' ) ], [ 'quote', __( '“Request quote” button', 'invoiceninja' ) ] ]
+							.map( ( [ key, label ] ) => h( 'label', { key, className: 'in-check' },
+								h( 'input', { type: 'checkbox', checked: !! s.product_page[ key ], onChange: ( e ) => set( 'product_page', key, e.target.checked ) } ), h( 'span', null, label ) ) ),
+						h( 'p', { className: 'description' }, __( 'If you’ve changed the product template in the Site Editor, the blocks you put there decide instead.', 'invoiceninja' ) ) ) ),
+					legacy ? null : row( __( 'Request quote button', 'invoiceninja' ), 'in-quote-page', h( QuotePage, { value: s.pages.quote, on: !! s.modules.quote_form, onChange: ( v ) => set( 'pages', 'quote', v ) } ) ) ) ),
 				h( StorePages ),
 				h( 'h2', null, __( 'Unpaid orders', 'invoiceninja' ) ),
 			h( 'table', { className: 'form-table', role: 'presentation' }, h( 'tbody', null,

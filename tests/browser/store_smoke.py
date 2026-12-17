@@ -1,7 +1,7 @@
 """Browser smoke test of the store front end (store.js), run inside the Playwright image.
 
 Usage (from tests/flows): BROWSER=1 python3 run.py browser
-Inside the container: python store_smoke.py <base> <shop path> <checkout path>
+Inside the container: python store_smoke.py <base> <shop path> <checkout path> [buy_now]
 """
 import json
 import re
@@ -11,6 +11,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright, expect
 
 base, shop, checkout_path = sys.argv[1], sys.argv[2], sys.argv[3]
+buy_now = sys.argv[4:] == ['buy_now']
 email = 'browser.buyer@example.com'
 errors = []
 
@@ -20,6 +21,36 @@ with sync_playwright() as p:
     # A wrong order link answers 404 by design; the browser logs that as a failed resource.
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
     page.on('pageerror', lambda e: errors.append(str(e)))
+
+    if buy_now:
+        # One click to the details (not the cart), in a theme that styles every text input
+        page.goto(base + shop)
+        page.locator('[data-invoiceninja-add="P1"] button').first.click()
+        page.wait_for_url('**' + checkout_path + '*')
+        expect(page.get_by_label('Email')).to_be_visible()
+        page.add_style_tag(content='body input[type="text"] { background: #333 !important; border: 1px solid red !important; color: #333 !important; }')
+        page.get_by_label('Email').fill('buy.now@example.com')
+        page.get_by_label('First name').fill('Bo')
+        page.get_by_label('Last name').fill('Now')
+        page.get_by_role('button', name='Continue').click()
+        field = page.get_by_label('6-digit code')
+        expect(field).to_be_focused()
+        assert field.evaluate('e => getComputedStyle(e).backgroundColor') == 'rgba(0, 0, 0, 0)', 'the theme covers the code'
+        # Too few digits says so, and what was typed stays
+        field.press_sequentially('12')
+        page.get_by_role('button', name='Confirm and place order').click()
+        expect(page.get_by_role('alert')).to_contain_text('Enter all 6 digits')
+        expect(page.locator('.invoiceninja-otp__box').nth(1)).to_have_text('2')
+        # Pasted the way the email shows it: "123 456"
+        code = json.load(urllib.request.urlopen(base + '/wp-json/in-mock/v1/code?email=buy.now@example.com'))['code']
+        field = page.get_by_label('6-digit code')
+        field.fill('')
+        field.evaluate('''(e, text) => { e.focus(); document.execCommand('insertText', false, text); }''', ' ' + code[:3] + ' ' + code[3:] + '\n')
+        expect(page.get_by_text('Thanks. Your order is ready to pay.')).to_be_visible(timeout=20000)
+        browser.close()
+        assert not errors, errors
+        print('browser smoke ok')
+        sys.exit(0)
 
     page.goto(base + shop)
     page.locator('[data-invoiceninja-add="P1"] button').first.click()

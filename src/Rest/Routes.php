@@ -106,6 +106,7 @@ final class Routes {
 
 		$this->route( '/admin/orders', 'GET', array( $this, 'adminOrders' ), $view );
 		$this->route( '/admin/products', 'GET', array( $this, 'adminProducts' ), static fn() => current_user_can( 'edit_posts' ) );
+		$this->route( '/admin/categories', 'GET', static fn() => new \WP_REST_Response( \InvoiceNinja\Catalog\Categories::forEditor() ), static fn() => current_user_can( 'edit_posts' ) );
 		$this->route( '/pages', 'POST', array( $this, 'createPages' ), $manage );
 		$this->route( '/store/display', 'POST', array( $this, 'switchDisplay' ), $manage );
 		$this->route( '/admin/orders/(?P<id>\\d+)/(?P<action>resend|retry|cancel)', 'POST', array( $this, 'adminOrderAction' ), $manage );

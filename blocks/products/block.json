@@ -51,6 +51,10 @@
 			"type": "boolean",
 			"default": true
 		},
+		"showQuote": {
+			"type": "boolean",
+			"default": true
+		},
 		"soldOut": {
 			"type": "string",
 			"default": "show",
@@ -77,6 +81,17 @@
 				"custom_value3",
 				"custom_value4"
 			]
+		},
+		"categories": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "string"
+			}
+		},
+		"groupByCategory": {
+			"type": "boolean",
+			"default": false
 		}
 	},
 	"supports": {

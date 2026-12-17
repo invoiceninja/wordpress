@@ -57,7 +57,8 @@
 @media (max-width: 480px) {
 	.invoiceninja-products__grid { gap: 1.5rem 0.75rem; }
 	.invoiceninja-card { font-size: 0.9375em; }
-	.invoiceninja-card .invoiceninja-add__button { inline-size: 100%; padding-inline: 0.5em; }
+	.invoiceninja-card .invoiceninja-add__button,
+	.invoiceninja-card .invoiceninja-ask__button { inline-size: 100%; padding-inline: 0.5em; box-sizing: border-box; }
 	.invoiceninja-card .invoiceninja-add { display: block; }
 	.invoiceninja-card .invoiceninja-toast { padding: 0.5rem 0.6rem; font-size: 0.875rem; overflow-wrap: anywhere; }
 	.invoiceninja-card .invoiceninja-badge { inset-block-start: 0.5rem; inset-inline-start: 0.5rem; font-size: 0.75rem; }
@@ -95,7 +96,9 @@
 .invoiceninja-card__descriptor,
 .invoiceninja-product__descriptor { margin: -0.25rem 0 0; color: var(--invoiceninja-muted); font-size: 0.9em; }
 .invoiceninja-card__excerpt { margin: 0; }
-.invoiceninja-card .invoiceninja-add { margin-block-start: auto; padding-block-start: 0.25rem; }
+.invoiceninja-card .invoiceninja-add,
+.invoiceninja-card .invoiceninja-ask { margin-block-start: auto; padding-block-start: 0.25rem; }
+.invoiceninja-card .invoiceninja-add ~ .invoiceninja-ask { margin-block-start: 0; }
 .invoiceninja-card__meta,
 .invoiceninja-product__meta { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
 .invoiceninja-price { font-weight: 600; }
@@ -114,6 +117,11 @@
 	font-weight: 700;
 }
 .invoiceninja-badge.is-low { color: var(--invoiceninja-warning); border-color: currentColor; }
+/* Grouped by category */
+.invoiceninja-products__group + .invoiceninja-products__group { margin-block-start: calc(var(--invoiceninja-gap) * 2); }
+.invoiceninja-products__group-title { margin: 0 0 0.75rem; }
+.invoiceninja-products__about { margin: 0 0 var(--invoiceninja-gap); max-inline-size: 65ch; }
+.invoiceninja-products__about > * { margin-block: 0 0.5rem; }
 .invoiceninja-products__pages { margin-block-start: var(--invoiceninja-gap); }
 
 /* Shop toolbar: category chips and the sort menu */
@@ -201,6 +209,8 @@
 .invoiceninja-add__qty { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9em; }
 .invoiceninja-add__qty input[type="number"] { inline-size: 5.5em; min-block-size: 2.75rem; padding: 0.4em 0.6em; font: inherit; box-sizing: border-box; }
 .invoiceninja-add__button { min-block-size: 2.75rem; }
+.invoiceninja-ask { margin: 0.75rem 0 0; }
+.invoiceninja-ask__button { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-block-size: 2.75rem; text-decoration: none; text-align: center; }
 .invoiceninja-add__button[disabled] { opacity: 0.6; cursor: not-allowed; }
 .invoiceninja-toast { margin: 0.5rem 0 0; padding: 0.6rem 0.9rem; border-radius: 0.5rem; background: var(--invoiceninja-surface); }
 .invoiceninja-toast.is-error { color: var(--invoiceninja-error); }
@@ -562,7 +572,8 @@ a.invoiceninja-cartline__name:hover { text-decoration: underline; }
 .invoiceninja-check input { inline-size: 1.15rem; block-size: 1.15rem; margin: 0; }
 /* The email code: six boxes drawn under one real input */
 .invoiceninja-otp { position: relative; inline-size: 100%; max-inline-size: 21rem; }
-.invoiceninja-otp__boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; }
+/* Over the input, so no theme or autofill background hides the digits; clicks go through to it. */
+.invoiceninja-otp__boxes { position: relative; z-index: 1; pointer-events: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; }
 .invoiceninja-otp__box {
 	display: flex;
 	align-items: center;

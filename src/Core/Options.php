@@ -58,6 +58,17 @@ final class Options {
 			'checkout' => 0,
 			'status'   => 0,
 			'account'  => 0,
+			// The page with the Quote Request Form: products get a Request quote button that opens it.
+			'quote'    => 0,
+		),
+		// What a product's own page shows (Blocks display).
+		'product_page'             => array(
+			'image'       => true,
+			'price'       => true,
+			'stock'       => true,
+			'description' => true,
+			'button'      => true,
+			'quote'       => true,
 		),
 		'email'                    => array(
 			'sender_name' => '',

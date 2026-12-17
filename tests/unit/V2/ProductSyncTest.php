@@ -428,6 +428,25 @@ class ProductSyncTest extends TestCase
         $this->assertNotSame( $tagged['hash'], $renamed['hash'], 'a renamed tag is written' );
     }
 
+    public function testAProductOffTheSiteRemembersWhy()
+    {
+        $item = [ 'id' => 'P1', 'product_key' => 'A', 'notes' => 'x', 'price' => 5 ];
+        $this->assertSame( '', ProductSync::desired( $item )['removed'] );
+        $this->assertSame( 'deleted', ProductSync::desired( $item + [ 'is_deleted' => true, 'archived_at' => 1 ] )['removed'], 'deleted products are archived too' );
+        $archived = ProductSync::desired( $item + [ 'archived_at' => 1 ] );
+        $this->assertSame( 'archived', $archived['removed'] );
+        $this->assertSame( 'negative', ProductSync::desired( [ 'price' => -5 ] + $item )['removed'] );
+        $this->assertSame( sha1( json_encode( [ $archived['post'], $archived['meta'], $archived['image'] ] ) ), $archived['hash'], 'the hash from before 2.6, so one published again by hand stays published' );
+    }
+
+    public function testCategoryChoicesAreReadFromBlocksAndShortcodes()
+    {
+        $this->assertSame( [], \InvoiceNinja\Catalog\Categories::refs( '' ) );
+        $this->assertSame( [], \InvoiceNinja\Catalog\Categories::refs( null ) );
+        $this->assertSame( [ 'T2', 'T1' ], \InvoiceNinja\Catalog\Categories::refs( [ 'T2', 'T1', 'T2', '', [ 'x' ] ] ) );
+        $this->assertSame( [ 'swag', 'mugs' ], \InvoiceNinja\Catalog\Categories::refs( 'swag, mugs,,swag' ) );
+    }
+
     public function testTagsAreCleanedSortedAndDeduplicated()
     {
         $tags = \InvoiceNinja\Catalog\Categories::fromProduct( [

@@ -84,6 +84,8 @@ Products sync from Invoice Ninja every hour, and on demand from **Status → Too
 
 Don't want every product on your site? In **Products**, choose **Hide from site** under a product, or select several and use **Bulk actions → Hide from site**. Hidden products stay in Invoice Ninja and keep syncing, but shoppers never see them; **Show on site** brings them back. Setting a product to Draft does the same.
 
+A product you delete or archive in Invoice Ninja comes off your site but stays in **Products** as a draft, marked with the reason, and comes back if you restore it. If you don't want to keep it there, you can move it to the trash.
+
 <p align="center"><img src="docs/images/product.png" alt="A product page with price, stock and Add to cart" width="900"></p>
 
 ### The store blocks
@@ -92,12 +94,19 @@ All the blocks are in the **Invoice Ninja** category of the block inserter. They
 
 | Block | What it shows | Shortcode |
 |---|---|---|
-| **Products** | A grid of products: choose columns, sort order, sold-out handling and what to show | `[invoiceninja_products columns="3"]` |
+| **Products** | A grid of products: choose columns, sort order, categories, sold-out handling and what to show | `[invoiceninja_products columns="3"]` |
 | **Product** | One product's price, stock and Add to cart; **Product Price** and **Product Stock** show just one part | `[invoiceninja_product product_id="…"]` |
 | **Add to Cart Button** | A button for one product, anywhere | `[invoiceninja_add_to_cart product_id="…"]` |
 | **Mini Cart** | A cart button with the item count, for your header | `[invoiceninja_mini_cart]` |
 | **Checkout** | The cart, the customer's details, the email code and the payment link | `[invoiceninja_checkout_form]` |
 | **Order Status** | An order's status, opened from the link in the order email | `[invoiceninja_order_status]` |
+
+**Categories** are your Invoice Ninja product tags. In the Products block's settings you can:
+- show only some of them, in the order you choose. Add the block to another page with other categories to have a second shop; they share one cart;
+- group products by category: everything on one page, with a heading for each;
+- let shoppers filter by them.
+
+Write a description for each category under **Products → Categories**. In a shortcode, use their slugs: `[invoiceninja_products categories="mugs,shirts" group_by_category="true"]`.
 
 <p align="center"><img src="docs/images/editor.png" alt="The Products block in the editor" width="900"></p>
 
@@ -110,6 +119,8 @@ All the blocks are in the **Invoice Ninja** category of the block inserter. They
 | **Online ordering** | **Cart** (several products, then checkout), **Buy Now** (one product, straight to checkout), or **Off** (prices only) |
 | **Who can order** | Guests, who confirm their email with a code, or require customers to log in |
 | **Display** | **Blocks**, the new store, or **Legacy 1.x**, which keeps a 1.x site looking exactly as before |
+| **Product pages** | What a product's own page shows: photos, price, stock, description and buttons |
+| **Request quote button** | Choose the page with your Quote Request Form, and products get a button that opens it with that product already chosen |
 | **Store pages** | Create or check the Shop, Checkout and Order Status pages |
 | **Unpaid orders** | Optionally cancel invoices that stay unpaid for N days. Off by default; anything with a payment is never touched |
 
@@ -222,7 +233,8 @@ Turn on **Quote Request Form** and add the block to a page.
 - Fields: name, email, phone, a product (from the ones you choose, plus "Not sure yet") and a message.
 - Each field can be required or optional.
 - Add your own questions, such as the number of seats. Answers go in the quote's private notes, and can also fill a quote custom field in Invoice Ninja.
-- **Learn more** links can show a product's photo and description in a popup.
+- **Learn more** buttons can show a product's photo and description in a popup.
+- A **Request quote** button on your products can open the form with that product already chosen (**Settings → Store**).
 - Logged-in users get their name, email and phone filled in.
 - These options are in the block's settings. The `[invoiceninja_quote_form]` shortcode takes them as attributes (`product_multiple="true"`), except your own questions.
 - Privacy and Terms checkboxes link to your pages.

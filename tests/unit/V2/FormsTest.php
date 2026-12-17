@@ -38,6 +38,17 @@ class FormsTest extends TestCase
         $this->assertFalse( $none['fields']['product']['required'] );
     }
 
+    public function testARequestedProductIsAddedToTheForm()
+    {
+        $listed = FormConfig::fromAttributes( [ 'products' => [ 'P1', 'P2' ] ] );
+        $this->assertSame( $listed, FormConfig::withProduct( $listed, 'P2' ), 'already offered' );
+        $this->assertSame( [ 'P9', 'P1', 'P2' ], FormConfig::withProduct( $listed, 'P9' )['products'] );
+        // A form without the product question asks only about this one.
+        $hidden = FormConfig::withProduct( FormConfig::fromAttributes( [ 'products' => [ 'P1' ], 'showProduct' => false ] ), 'P9' );
+        $this->assertTrue( $hidden['fields']['product']['show'] );
+        $this->assertSame( [ 'P9' ], $hidden['products'] );
+    }
+
     public function testConsentNeedsAPageToBeRequired()
     {
         $config = FormConfig::fromAttributes( [ 'privacyPage' => '12', 'termsPage' => 0, 'requireTerms' => true ] );

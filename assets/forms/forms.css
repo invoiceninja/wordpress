@@ -90,6 +90,34 @@
 /* "Learn more" beside a product, and the dialog it opens. The padding is on the content, not the dialog, so only a click on the backdrop lands on the dialog itself. */
 .invoiceninja-chipset { display: inline-flex; align-items: center; gap: 0.5rem; margin-inline-end: 0.75rem; }
 .invoiceninja-about__open { font-size: 0.9em; }
+/* The small "i": a 24 px circle in a larger button, so it's easy to hit. */
+.invoiceninja-quote-form .invoiceninja-about__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 2.25rem;
+	min-block-size: 2.75rem;
+	margin-inline-start: -0.35rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.invoiceninja-about__i {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	border: 1px solid currentColor;
+	border-radius: 50%;
+	font: italic 600 0.95rem/1 Georgia, "Times New Roman", serif;
+}
+.invoiceninja-about__icon:hover .invoiceninja-about__i { background: var(--invoiceninja-surface); }
+.invoiceninja-quote-form .invoiceninja-about__icon:focus-visible { outline: 2px solid currentColor; outline-offset: 0; border-radius: 0.35rem; }
 .invoiceninja-about {
 	box-sizing: border-box;
 	inline-size: min(36rem, calc(100vw - 2rem));

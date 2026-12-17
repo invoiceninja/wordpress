@@ -122,6 +122,26 @@ final class FormConfig {
 	}
 
 	/**
+	 * The config with one more product, for a form opened by that product's Request quote
+	 * button: offered even when the block doesn't list it or has no product question.
+	 *
+	 * @param array{fields: array<string, array{show: bool, required: bool}>, products: list<string>, multiple: bool, questions: list<array{label: string, type: string, required: bool, options: list<string>, field: int}>, privacy: array{page: int, required: bool}, terms: array{page: int, required: bool}} $config Config.
+	 * @param string $product Product id.
+	 * @return array{fields: array<string, array{show: bool, required: bool}>, products: list<string>, multiple: bool, questions: list<array{label: string, type: string, required: bool, options: list<string>, field: int}>, privacy: array{page: int, required: bool}, terms: array{page: int, required: bool}}
+	 */
+	public static function withProduct( array $config, string $product ): array {
+		if ( ! $config['fields']['product']['show'] ) {
+			// The block asks no product question: only this product, not the list it left out.
+			$config['products']                  = array();
+			$config['fields']['product']['show'] = true;
+		}
+		if ( ! in_array( $product, $config['products'], true ) ) {
+			array_unshift( $config['products'], $product );
+		}
+		return $config;
+	}
+
+	/**
 	 * The block's own questions, cleaned: ones without a label, and dropdowns without
 	 * choices, are left out.
 	 *

@@ -208,6 +208,7 @@ final class Admin {
 				'requireLogin'   => (bool) $this->plugin->options->setting( 'store.require_login' ),
 			) : null,
 			'pages'        => 'settings' === $screen ? $this->pages() : null,
+			'quotePages'   => 'settings' === $screen ? self::quotePages() : null,
 			'can'          => array(
 				'manageSite' => current_user_can( 'manage_options' ),
 				'manage'     => current_user_can( Capabilities::MANAGE ),
@@ -250,6 +251,33 @@ final class Admin {
 			);
 		}
 		return $pages;
+	}
+
+	/**
+	 * Published pages for the Request quote setting, those with a Quote Request Form first.
+	 *
+	 * @return list<array{id: int, title: string, form: bool}>
+	 */
+	private static function quotePages(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- one query for a settings screen.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ID, post_title, ( post_content LIKE %s OR post_content LIKE %s ) AS has_form FROM {$wpdb->posts} WHERE post_type = 'page' AND post_status = 'publish' ORDER BY has_form DESC, post_title ASC LIMIT 500",
+				'%' . $wpdb->esc_like( '<!-- wp:invoiceninja/quote-form' ) . '%',
+				'%' . $wpdb->esc_like( '[invoiceninja_quote_form' ) . '%'
+			)
+		);
+		$out  = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$title = trim( html_entity_decode( wp_strip_all_tags( (string) $row->post_title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+			$out[] = array(
+				'id'    => (int) $row->ID,
+				'title' => '' !== $title ? $title : '#' . (int) $row->ID,
+				'form'  => (bool) $row->has_form,
+			);
+		}
+		return $out;
 	}
 
 	/**

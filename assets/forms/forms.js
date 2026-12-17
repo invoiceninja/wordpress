@@ -183,18 +183,30 @@
 			}
 		}
 
-		// "Not sure yet" goes with no other answer: choosing one side clears the other.
+		// "Not sure yet" goes with no other answer: it clears them, and it's only offered while
+		// nothing else is chosen.
+		const boxes = form.querySelectorAll( 'input[data-multiple]' );
+		const paintAlone = () => {
+			const chosen = Array.prototype.some.call( boxes, ( box ) => box.checked && ! box.hasAttribute( 'data-alone' ) );
+			boxes.forEach( ( box ) => {
+				if ( box.hasAttribute( 'data-alone' ) ) {
+					box.closest( 'label' ).hidden = chosen;
+				}
+			} );
+		};
 		form.addEventListener( 'change', ( e ) => {
-			if ( ! e.target.checked || ! e.target.hasAttribute( 'data-multiple' ) ) {
+			if ( ! e.target.hasAttribute( 'data-multiple' ) ) {
 				return;
 			}
 			const alone = e.target.hasAttribute( 'data-alone' );
-			form.querySelectorAll( 'input[data-multiple]' ).forEach( ( box ) => {
-				if ( box !== e.target && ( alone || box.hasAttribute( 'data-alone' ) ) ) {
+			boxes.forEach( ( box ) => {
+				if ( e.target.checked && box !== e.target && ( alone || box.hasAttribute( 'data-alone' ) ) ) {
 					box.checked = false;
 				}
 			} );
+			paintAlone();
 		} );
+		paintAlone(); // A product can be chosen already (a Request quote button, or a reload).
 
 		// "Learn more": the product's dialog. Esc closes it by itself, and focus returns to the button.
 		root.querySelectorAll( '[data-about]' ).forEach( ( button ) => {

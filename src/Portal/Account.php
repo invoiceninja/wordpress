@@ -570,7 +570,9 @@ final class Account {
 	 * The page with the Quote Request Form, or an empty string.
 	 */
 	private function quotePage(): string {
-		$url = get_transient( self::QUOTE_PAGE );
+		// The page chosen in Settings > Store, or else the first one with the form.
+		$url = $this->plugin->store->pageUrl( 'quote' );
+		$url = '' !== $url ? $url : get_transient( self::QUOTE_PAGE );
 		if ( ! is_string( $url ) ) {
 			global $wpdb;
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- one indexed lookup, cached for an hour.

@@ -118,6 +118,8 @@ final class QuoteForm {
 		}
 
 		$config   = FormConfig::fromAttributes( $attributes, $this->defaultProducts() );
+		$asked    = $this->askedFor( $config['products'] );
+		$config   = '' !== $asked ? FormConfig::withProduct( $config, $asked ) : $config;
 		$labels   = FormConfig::labels();
 		$prefix   = 'invoiceninja-qf' . ( ++self::$count ) . '-';
 		$heading  = trim( (string) ( $attributes['heading'] ?? '' ) );
@@ -129,6 +131,7 @@ final class QuoteForm {
 			'phone'      => 'tel',
 		);
 		$details  = filter_var( $attributes['productDetails'] ?? false, FILTER_VALIDATE_BOOLEAN );
+		$icon     = 'link' !== (string) ( $attributes['productDetailsStyle'] ?? 'icon' );
 		$dialogs  = '';
 		$rendered = array();
 		foreach ( FormConfig::FIELDS as $name => $unused ) {
@@ -152,7 +155,7 @@ final class QuoteForm {
 					if ( null !== $info ) {
 						$options[ $product_id ] = (string) $info['title'];
 						if ( $details ) {
-							[ $button, $dialog ] = $this->productDetails( (int) $info['post_id'], (string) $info['title'], $id . '-about-' . count( $options ) );
+							[ $button, $dialog ] = $this->productDetails( (int) $info['post_id'], (string) $info['title'], $id . '-about-' . count( $options ), $icon );
 							$more[ $product_id ] = $button;
 							$dialogs            .= $dialog;
 						}
@@ -165,7 +168,7 @@ final class QuoteForm {
 					$n     = 0;
 					foreach ( $options as $value => $title ) {
 						$chip_id = 0 === $n++ ? $id : $id . '-' . $n;
-						$chips  .= ( empty( $more[ $value ] ) ? '' : '<span class="invoiceninja-chipset">' ) . '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="checkbox" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" data-multiple' . ( FormConfig::NOT_SURE === $value ? ' data-alone' : '' ) . ' aria-describedby="' . esc_attr( $id . '-error' ) . '"><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>' . ( empty( $more[ $value ] ) ? '' : $more[ $value ] . '</span>' );
+						$chips  .= ( empty( $more[ $value ] ) ? '' : '<span class="invoiceninja-chipset">' ) . '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="checkbox" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" data-multiple' . ( FormConfig::NOT_SURE === $value ? ' data-alone' : '' ) . ( (string) $value === $asked ? ' checked' : '' ) . ' aria-describedby="' . esc_attr( $id . '-error' ) . '"><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>' . ( empty( $more[ $value ] ) ? '' : $more[ $value ] . '</span>' );
 					}
 					$hint              = '<span class="invoiceninja-muted"> ' . esc_html__( '(choose any)', 'invoiceninja' ) . '</span>';
 					$rendered[ $name ] = '<fieldset class="' . $class . ' invoiceninja-choice" data-field="product"' . ( $field['required'] ? ' aria-required="true"' : '' ) . '><legend class="invoiceninja-choice__legend">' . esc_html( $labels[ $name ] ) . ( $field['required'] ? $hint : $optional ) . '</legend><div class="invoiceninja-chips">' . $chips . '</div>' . $error . '</fieldset>';
@@ -178,7 +181,7 @@ final class QuoteForm {
 					foreach ( $options as $value => $title ) {
 						$chip_id = 0 === $n++ ? $id : $id . '-' . $n;
 						// Only a required question with a single answer starts answered ("Not sure yet" is always offered, so in practice nothing is).
-						$checked = $field['required'] && 1 === count( $options ) ? ' checked' : '';
+						$checked = (string) $value === $asked || ( $field['required'] && 1 === count( $options ) ) ? ' checked' : '';
 						$chips  .= ( empty( $more[ $value ] ) ? '' : '<span class="invoiceninja-chipset">' ) . '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="radio" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" aria-describedby="' . esc_attr( $id . '-error' ) . '"' . ( $field['required'] ? ' required' : '' ) . $checked . '><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>' . ( empty( $more[ $value ] ) ? '' : $more[ $value ] . '</span>' );
 					}
 					$rendered[ $name ] = '<fieldset class="' . $class . ' invoiceninja-choice" data-field="product"' . ( $field['required'] ? ' aria-required="true"' : '' ) . '><legend class="invoiceninja-choice__legend">' . esc_html( $labels[ $name ] ) . $optional . '</legend><div class="invoiceninja-chips">' . $chips . '</div>' . $error . '</fieldset>';
@@ -186,7 +189,7 @@ final class QuoteForm {
 				}
 				$control = '<select' . $attrs . '><option value="">' . esc_html__( 'Choose…', 'invoiceninja' ) . '</option>';
 				foreach ( $options as $value => $title ) {
-					$control .= '<option value="' . esc_attr( (string) $value ) . '">' . esc_html( $title ) . '</option>';
+					$control .= '<option value="' . esc_attr( (string) $value ) . '"' . selected( (string) $value, $asked, false ) . '>' . esc_html( $title ) . '</option>';
 				}
 				$control .= '</select>';
 			} elseif ( 'message' === $name ) {
@@ -254,6 +257,23 @@ final class QuoteForm {
 	}
 
 	/**
+	 * The product a Request quote button was pressed for (?quote_product=), or ''. Products
+	 * hidden from the site only count when the form offers them.
+	 *
+	 * @param list<string> $offered Products the form offers.
+	 */
+	private function askedFor( array $offered ): string {
+		$arg = \InvoiceNinja\Frontend\Store::QUOTE_ARG;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- chooses an answer, nothing changes.
+		$id = isset( $_GET[ $arg ] ) && is_string( $_GET[ $arg ] ) ? ( FormConfig::ids( array( sanitize_text_field( wp_unslash( $_GET[ $arg ] ) ) ) )[0] ?? '' ) : '';
+		if ( '' === $id ) {
+			return '';
+		}
+		$info = in_array( $id, $offered, true ) ? $this->plugin->cart->quotable( $id ) : $this->plugin->cart->product( $id );
+		return null !== $info ? $id : '';
+	}
+
+	/**
 	 * One of the block's own questions.
 	 *
 	 * @param array{label: string, type: string, required: bool, options: list<string>, field: int} $question Question.
@@ -287,9 +307,10 @@ final class QuoteForm {
 	 * @param int    $post_id Product post.
 	 * @param string $title   Product name.
 	 * @param string $id      Dialog id.
+	 * @param bool   $icon    A small "i" button instead of the words.
 	 * @return array{0: string, 1: string}
 	 */
-	private function productDetails( int $post_id, string $title, string $id ): array {
+	private function productDetails( int $post_id, string $title, string $id, bool $icon ): array {
 		$text  = trim( wp_kses_post( strip_shortcodes( (string) get_post_field( 'post_content', $post_id ) ) ) );
 		$image = (string) get_the_post_thumbnail(
 			$post_id,
@@ -304,7 +325,8 @@ final class QuoteForm {
 			return array( '', '' );
 		}
 		return array(
-			'<button type="button" class="invoiceninja-linkbutton invoiceninja-about__open" aria-haspopup="dialog" data-about="' . esc_attr( $id ) . '">' . esc_html__( 'Learn more', 'invoiceninja' ) . '<span class="invoiceninja-sr"> ' . esc_html( $title ) . '</span></button>',
+			'<button type="button" class="' . ( $icon ? 'invoiceninja-about__icon' : 'invoiceninja-linkbutton invoiceninja-about__open' ) . '" aria-haspopup="dialog" data-about="' . esc_attr( $id ) . '">'
+				. ( $icon ? '<span class="invoiceninja-about__i" aria-hidden="true">i</span><span class="invoiceninja-sr">' . esc_html__( 'Learn more', 'invoiceninja' ) . '</span>' : esc_html__( 'Learn more', 'invoiceninja' ) ) . '<span class="invoiceninja-sr"> ' . esc_html( $title ) . '</span></button>',
 			'<dialog class="invoiceninja-about" id="' . esc_attr( $id ) . '" aria-labelledby="' . esc_attr( $id . '-title' ) . '">'
 				. '<h3 class="invoiceninja-about__title" tabindex="-1" autofocus id="' . esc_attr( $id . '-title' ) . '">' . esc_html( $title ) . '</h3>'
 				. $image . '<div class="invoiceninja-about__text">' . wpautop( $text ) . '</div>'

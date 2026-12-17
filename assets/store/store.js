@@ -934,7 +934,7 @@
 
 		const confirm = async () => {
 			if ( state.step === 'code' && state.code.length !== 6 ) {
-				state.codeError = t.codeHelp;
+				state.codeError = t.codeShort || t.codeHelp;
 				render();
 				return;
 			}
@@ -1143,8 +1143,9 @@
 			const id = 'invoiceninja-code';
 			const boxes = [ 0, 1, 2, 3, 4, 5 ].map( () => el( 'span', { class: 'invoiceninja-otp__box' } ) );
 			// One real input over six boxes: one-time-code autofill, paste and screen readers all
-			// see a single field; the boxes only show what's in it.
-			const input = el( 'input', { id, name: 'code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]*', maxlength: '6', spellcheck: 'false', class: 'invoiceninja-otp__input', value: state.code,
+			// see a single field; the boxes only show what's in it. No maxlength: the email shows the
+			// code as "123 456", and cutting a paste to six characters would lose the last digit.
+			const input = el( 'input', { id, name: 'code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', spellcheck: 'false', class: 'invoiceninja-otp__input', value: state.code,
 				'aria-describedby': described( id, true, state.codeError ), 'aria-invalid': state.codeError ? 'true' : null,
 				onInput: ( e ) => {
 					state.code = e.target.value.replace( /\D/g, '' ).slice( 0, 6 );
@@ -1157,6 +1158,10 @@
 				onFocus: () => paintBoxes(),
 				onBlur: () => paintBoxes(),
 			} );
+			// Inline and !important: many themes style every text input, and a background or border
+			// of theirs would cover the boxes.
+			[ [ 'background', 'transparent' ], [ 'border', '0' ], [ 'box-shadow', 'none' ], [ 'outline', 'none' ], [ 'color', 'transparent' ], [ '-webkit-text-fill-color', 'transparent' ] ]
+				.forEach( ( [ property, value ] ) => input.style.setProperty( property, value, 'important' ) );
 			const paintBoxes = () => {
 				const focused = document.activeElement === input;
 				boxes.forEach( ( box, i ) => {
@@ -1378,6 +1383,13 @@
 						render();
 					} );
 				}
+			}
+			if ( cfg.mode === 'buy_now' && data.lines.length === 1 && ! ( data.changed || [] ).length ) {
+				// One product per order: straight to the details. "Edit cart" still opens the cart,
+				// which also comes first when there's something to see there (a changed quantity, or
+				// several products from before Buy Now was turned on).
+				goToCheckout();
+				return;
 			}
 			render();
 		};

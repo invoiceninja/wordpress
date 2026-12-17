@@ -53,6 +53,25 @@ final class Visibility {
 	}
 
 	/**
+	 * Why Invoice Ninja took a product off the site, for the Products list, or '' when it didn't.
+	 *
+	 * @param \WP_Post $post Post.
+	 */
+	private static function removed( \WP_Post $post ): string {
+		if ( 'draft' !== $post->post_status ) {
+			return ''; // Published again by hand.
+		}
+		// A synced draft nobody hid came off the site in a sync; ones from before 2.6 don't say why yet.
+		$synced = ! self::hidden( $post->ID ) && '' !== (string) get_post_meta( $post->ID, 'product_id', true );
+		return match ( (string) get_post_meta( $post->ID, ProductSync::REMOVED_META, true ) ) {
+			'deleted'  => __( 'Deleted in Invoice Ninja', 'invoiceninja' ),
+			'archived' => __( 'Archived in Invoice Ninja', 'invoiceninja' ),
+			'negative' => __( 'Negative price, never sold on its own', 'invoiceninja' ),
+			default    => $synced ? __( 'Not active in Invoice Ninja', 'invoiceninja' ) : '',
+		};
+	}
+
+	/**
 	 * Hide a product from this site.
 	 *
 	 * @param int $post_id Post.
@@ -140,7 +159,10 @@ final class Visibility {
 			return $actions;
 		}
 		$hidden = self::hidden( $post->ID );
-		$url    = wp_nonce_url(
+		if ( ! $hidden && '' !== self::removed( $post ) ) {
+			return $actions; // Already off the site: there is nothing to hide.
+		}
+		$url   = wp_nonce_url(
 			add_query_arg(
 				array(
 					'action' => self::ACTION,
@@ -151,8 +173,8 @@ final class Visibility {
 			),
 			self::ACTION . '_' . $post->ID
 		);
-		$title  = wp_strip_all_tags( get_the_title( $post ) );
-		$label  = $hidden ? __( 'Show on site', 'invoiceninja' ) : __( 'Hide from site', 'invoiceninja' );
+		$title = wp_strip_all_tags( get_the_title( $post ) );
+		$label = $hidden ? __( 'Show on site', 'invoiceninja' ) : __( 'Hide from site', 'invoiceninja' );
 		/* translators: 1: Show on site or Hide from site, 2: product name */
 		$aria                               = sprintf( __( '%1$s: %2$s', 'invoiceninja' ), $label, $title );
 		$actions['invoiceninja_visibility'] = '<a href="' . esc_url( $url ) . '" aria-label="' . esc_attr( $aria ) . '">' . esc_html( $label ) . '</a>';
@@ -215,7 +237,7 @@ final class Visibility {
 	}
 
 	/**
-	 * "Hidden from site" in place of "Draft".
+	 * "Hidden from site", or why Invoice Ninja took it off the site, in place of "Draft".
 	 *
 	 * @param array<string, string> $states States.
 	 * @param mixed                 $post   Post.
@@ -223,7 +245,15 @@ final class Visibility {
 	 */
 	public function states( $states, $post ): array {
 		$states = is_array( $states ) ? $states : array();
-		if ( $post instanceof \WP_Post && ProductSync::POST_TYPE === $post->post_type && 'trash' !== $post->post_status && self::hidden( $post->ID ) ) {
+		if ( ! $post instanceof \WP_Post || ProductSync::POST_TYPE !== $post->post_type || 'trash' === $post->post_status ) {
+			return $states;
+		}
+		$removed = self::removed( $post );
+		if ( '' !== $removed ) {
+			unset( $states['draft'] );
+			$states['invoiceninja_removed'] = $removed;
+		}
+		if ( self::hidden( $post->ID ) ) {
 			unset( $states['draft'] );
 			$states['invoiceninja_hidden'] = __( 'Hidden from site', 'invoiceninja' );
 		}

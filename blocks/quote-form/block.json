@@ -62,6 +62,14 @@
 			"type": "boolean",
 			"default": false
 		},
+		"productDetailsStyle": {
+			"type": "string",
+			"enum": [
+				"icon",
+				"link"
+			],
+			"default": "icon"
+		},
 		"questions": {
 			"type": "array",
 			"default": [],

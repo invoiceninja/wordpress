@@ -100,6 +100,20 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.6.0 =
+* New: a Request quote button on products, in the shop and on their own pages. It opens your Quote Request Form with that product already chosen. Choose the form's page in Settings → Store. It works beside Add to cart or Buy now, and with online ordering off.
+* New: the Products block can show only the categories you choose (your Invoice Ninja product tags), so you can have several shops, each on its own page.
+* New: the Products block can group products by category on one page, in the order you choose, with each category's description.
+* New: write a description for each category, and change its slug, under Products → Categories.
+* New: Settings → Store → Product pages chooses what a product's own page shows: photos, price, stock, description and buttons.
+* Improved: the Products list says why a product is off your site: deleted, archived or no longer active in Invoice Ninja, or a negative price.
+* Improved: Learn more in the Quote Request Form is now a small "i" button. The block can still show it as a link.
+* Improved: with several products allowed, "Not sure yet" disappears once a product is chosen.
+* Improved: the Products block's button setting is named after your store's button, Add to cart or Buy now.
+* Fix: pasting the emailed code as it's written ("123 456") lost its last digit, at checkout and on the Account page.
+* Fix: in themes that give every text field a background, the digits of the emailed code were hidden at checkout.
+* Fix: Buy now opened the cart instead of going straight to the customer's details.
+
 = 2.5.0 =
 * New: add your own questions to the Quote Request Form (short text, number, long text or a dropdown), such as the number of seats. Answers are saved with the request, go in the quote's private notes, and can also fill one of the quote's custom fields in Invoice Ninja.
 * New: Learn more links beside the products in the Quote Request Form open the product's photo and description without leaving the page. Off until you turn them on in the block.

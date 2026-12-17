@@ -110,10 +110,13 @@
 					box.appendChild( el( 'p', { class: 'invoiceninja-actions' }, el( 'button', { type: 'button', class: 'wp-element-button', onClick: send }, t.sendCode ) ) );
 					return;
 				}
-				const input = el( 'input', { id: 'invoiceninja-account-code', class: 'invoiceninja-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', 'aria-describedby': 'invoiceninja-account-code-help', onInput: ( e ) => {
+				let sent = '';
+				const input = el( 'input', { id: 'invoiceninja-account-code', class: 'invoiceninja-code', inputmode: 'numeric', autocomplete: 'one-time-code', 'aria-describedby': 'invoiceninja-account-code-help', onInput: ( e ) => {
+					// No maxlength: the email shows the code as "123 456", and a paste must keep every digit.
 					e.target.value = e.target.value.replace( /\D/g, '' ).slice( 0, 6 );
-					if ( e.target.value.length === 6 ) {
-						confirm( e.target.value );
+					if ( e.target.value.length === 6 && e.target.value !== sent ) {
+						sent = e.target.value; // A key pressed while it's checked mustn't send it again.
+						confirm( sent );
 					}
 				} } );
 				box.appendChild( el( 'p', { text: fmt( t.codeSent, me.email ) } ) );

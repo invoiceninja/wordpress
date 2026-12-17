@@ -15,7 +15,10 @@
 	const { createElement: h, Fragment, useEffect, useState } = wp.element;
 	const { __, sprintf } = wp.i18n;
 	const { InspectorControls, useBlockProps } = wp.blockEditor;
-	const { PanelBody, ToggleControl, RangeControl, SelectControl, TextControl, Spinner, Placeholder } = wp.components;
+	const { Button, CheckboxControl, PanelBody, ToggleControl, RangeControl, SelectControl, TextControl, Spinner, Placeholder } = wp.components;
+	// How ordering works on this site, and whether products have a page to request a quote on.
+	const shop = Object.assign( { mode: 'cart', quote: false, urls: {} }, window.invoiceNinjaBlocksStore );
+	const buyLabel = shop.mode === 'buy_now' ? __( 'Buy now', 'invoiceninja' ) : __( 'Add to cart', 'invoiceninja' );
 	const ServerSideRender = wp.serverSideRender;
 
 	let productsCache = null;
@@ -63,11 +66,72 @@
 		} );
 	}
 
+	let categoriesCache = null;
+	function useCategories() {
+		const [ list, setList ] = useState( categoriesCache );
+		useEffect( () => {
+			if ( categoriesCache ) {
+				return;
+			}
+			wp.apiFetch( { path: '/invoiceninja/v1/admin/categories' } ).then( ( rows ) => {
+				categoriesCache = Array.isArray( rows ) ? rows : [];
+				setList( categoriesCache );
+			} ).catch( () => setList( [] ) );
+		}, [] );
+		return list;
+	}
+
+	// The categories a Products block shows, in the order it shows them.
+	function CategoryPicker( { value, onChange } ) {
+		const list = useCategories();
+		if ( ! list ) {
+			return h( Spinner );
+		}
+		const chosen = Array.isArray( value ) ? value : [];
+		if ( ! list.length && ! chosen.length ) {
+			return h( 'p', { className: 'components-base-control__help' }, __( 'No categories yet. They come from the product tags in Invoice Ninja.', 'invoiceninja' ) );
+		}
+		const find = ( id ) => list.find( ( c ) => c.id === id || c.slug === id );
+		const move = ( i, by ) => {
+			const next = chosen.slice();
+			next.splice( i + by, 0, next.splice( i, 1 )[ 0 ] );
+			onChange( next );
+		};
+		const name = ( id ) => ( find( id ) || { name: __( 'A category that no longer exists', 'invoiceninja' ) } ).name;
+		return h( 'fieldset', { style: { display: 'grid', gap: '8px', marginBottom: '16px' } },
+			h( 'legend', { className: 'screen-reader-text' }, __( 'Categories to show', 'invoiceninja' ) ),
+			h( 'p', { className: 'components-base-control__help', style: { margin: 0 } }, chosen.length
+				? __( 'Only products in the ticked categories show here, in this order.', 'invoiceninja' )
+				: __( 'None ticked: products from every category show. Tick some to show only those, for example on a second shop page.', 'invoiceninja' ) ),
+			chosen.map( ( id, i ) => h( 'div', { key: id, style: { display: 'flex', alignItems: 'center', gap: '4px' } },
+				h( 'div', { style: { flex: '1 1 auto' } }, h( CheckboxControl, { label: name( id ), checked: true, onChange: () => onChange( chosen.filter( ( x ) => x !== id ) ), __nextHasNoMarginBottom: true } ) ),
+				/* translators: %s: category name */
+				h( Button, { size: 'small', icon: 'arrow-up-alt2', label: sprintf( __( 'Move %s up', 'invoiceninja' ), name( id ) ), disabled: i === 0, onClick: () => move( i, -1 ) } ),
+				/* translators: %s: category name */
+				h( Button, { size: 'small', icon: 'arrow-down-alt2', label: sprintf( __( 'Move %s down', 'invoiceninja' ), name( id ) ), disabled: i === chosen.length - 1, onClick: () => move( i, 1 ) } ) ) ),
+			list.filter( ( c ) => ! chosen.includes( c.id ) && ! chosen.includes( c.slug ) ).map( ( c ) => h( CheckboxControl, { key: c.id, label: c.name, checked: false, onChange: () => onChange( chosen.concat( [ c.id ] ) ), __nextHasNoMarginBottom: true } ) ) );
+	}
+
+	// The buttons under a product: named after what they do on this site.
+	const buyToggle = ( checked, onChange ) => h( ToggleControl, {
+		key: 'showButton',
+		/* translators: %s: Add to cart or Buy now */
+		label: sprintf( __( '“%s” button', 'invoiceninja' ), buyLabel ),
+		help: shop.mode === 'off' ? __( 'Online ordering is off in Settings → Store, so this button doesn’t show.', 'invoiceninja' ) : undefined,
+		checked, onChange, __nextHasNoMarginBottom: true,
+	} );
+	const quoteToggle = ( checked, onChange ) => h( ToggleControl, {
+		key: 'showQuote',
+		label: __( '“Request quote” button', 'invoiceninja' ),
+		help: shop.quote ? undefined : __( 'Choose the page with your Quote Request Form in Settings → Store to show this button.', 'invoiceninja' ),
+		checked: shop.quote && checked, disabled: ! shop.quote, onChange, __nextHasNoMarginBottom: true,
+	} );
+
 	const controls = {
 		'invoiceninja/products': ( a, set ) => [
 			h( PanelBody, { key: 'layout', title: __( 'Settings', 'invoiceninja' ) },
 				h( RangeControl, { label: __( 'Columns', 'invoiceninja' ), min: 1, max: 6, value: a.columns, onChange: ( v ) => set( { columns: v } ) } ),
-				h( RangeControl, { label: __( 'Products per page', 'invoiceninja' ), min: 1, max: 100, value: a.perPage, onChange: ( v ) => set( { perPage: v } ) } ),
+				a.groupByCategory ? null : h( RangeControl, { label: __( 'Products per page', 'invoiceninja' ), min: 1, max: 100, value: a.perPage, onChange: ( v ) => set( { perPage: v } ) } ),
 				h( SelectControl, { label: __( 'Order by', 'invoiceninja' ), value: a.orderBy, options: [
 					{ value: 'title', label: __( 'Name, A to Z', 'invoiceninja' ) },
 					{ value: 'price', label: __( 'Price, low to high', 'invoiceninja' ) },
@@ -78,9 +142,15 @@
 					{ value: 'hide', label: __( 'Hide', 'invoiceninja' ) },
 				], onChange: ( v ) => set( { soldOut: v } ), __nextHasNoMarginBottom: true } ) ),
 			h( PanelBody, { key: 'show', title: __( 'Show', 'invoiceninja' ) },
-				[ [ 'showImage', __( 'Image', 'invoiceninja' ) ], [ 'showPrice', __( 'Price', 'invoiceninja' ) ], [ 'showStock', __( 'Stock left (when low)', 'invoiceninja' ) ], [ 'showExcerpt', __( 'Short description', 'invoiceninja' ) ], [ 'showButton', __( 'Add to Cart button', 'invoiceninja' ) ] ]
+				[ [ 'showImage', __( 'Image', 'invoiceninja' ) ], [ 'showPrice', __( 'Price', 'invoiceninja' ) ], [ 'showStock', __( 'Stock left (when low)', 'invoiceninja' ) ], [ 'showExcerpt', __( 'Short description', 'invoiceninja' ) ] ]
 					.map( ( [ key, label ] ) => h( ToggleControl, { key, label, checked: !! a[ key ], onChange: ( v ) => set( { [ key ]: v } ), __nextHasNoMarginBottom: true } ) ),
+				buyToggle( !! a.showButton, ( v ) => set( { showButton: v } ) ),
+				quoteToggle( a.showQuote !== false, ( v ) => set( { showQuote: v } ) ),
 				h( DescriptorPicker, { value: a.descriptor, onChange: ( v ) => set( { descriptor: v } ) } ) ),
+			h( PanelBody, { key: 'categories', title: __( 'Categories', 'invoiceninja' ) },
+				h( CategoryPicker, { value: a.categories, onChange: ( v ) => set( { categories: v } ) } ),
+				h( ToggleControl, { label: __( 'Group products by category', 'invoiceninja' ), help: __( 'Every product on one page, under a heading for each category: in the order above, or A to Z when none are ticked.', 'invoiceninja' ), checked: !! a.groupByCategory, onChange: ( v ) => set( { groupByCategory: v } ), __nextHasNoMarginBottom: true } ),
+				shop.urls.categories ? h( 'p', null, h( 'a', { href: shop.urls.categories, target: '_blank', rel: 'noreferrer' }, __( 'Write category descriptions (opens in a new tab)', 'invoiceninja' ) ) ) : null ),
 			h( PanelBody, { key: 'browse', title: __( 'Shoppers can', 'invoiceninja' ) },
 				h( ToggleControl, { label: __( 'Filter by category', 'invoiceninja' ), help: __( 'Your Invoice Ninja product tags. Shown when there are two or more.', 'invoiceninja' ), checked: !! a.showFilter, onChange: ( v ) => set( { showFilter: v } ), __nextHasNoMarginBottom: true } ),
 				h( ToggleControl, { label: __( 'Sort by price', 'invoiceninja' ), checked: !! a.showSort, onChange: ( v ) => set( { showSort: v } ), __nextHasNoMarginBottom: true } ) ),
@@ -96,12 +166,13 @@
 					{ value: 'gallery', label: __( 'Photos', 'invoiceninja' ) },
 				], onChange: ( v ) => set( { show: v } ), __nextHasNoMarginBottom: true } ),
 				a.show === 'all' || a.show === 'button' ? h( ToggleControl, { label: __( 'Quantity field', 'invoiceninja' ), checked: !! a.quantity, onChange: ( v ) => set( { quantity: v } ), __nextHasNoMarginBottom: true } ) : null,
+				a.show === 'all' || a.show === 'button' ? quoteToggle( a.showQuote !== false, ( v ) => set( { showQuote: v } ) ) : null,
 				a.show === 'all' ? h( DescriptorPicker, { value: a.descriptor, onChange: ( v ) => set( { descriptor: v } ) } ) : null ),
 		],
 		'invoiceninja/add-to-cart': ( a, set ) => [
 			h( PanelBody, { key: 'p', title: __( 'Settings', 'invoiceninja' ) },
 				h( ProductPicker, { value: a.productId, onChange: ( v ) => set( { productId: v } ) } ),
-				h( TextControl, { label: __( 'Button text', 'invoiceninja' ), value: a.label, placeholder: __( 'Add to cart', 'invoiceninja' ), onChange: ( v ) => set( { label: v } ), __nextHasNoMarginBottom: true } ),
+				h( TextControl, { label: __( 'Button text', 'invoiceninja' ), value: a.label, placeholder: buyLabel, onChange: ( v ) => set( { label: v } ), __nextHasNoMarginBottom: true } ),
 				h( ToggleControl, { label: __( 'Quantity field', 'invoiceninja' ), checked: !! a.quantity, onChange: ( v ) => set( { quantity: v } ), __nextHasNoMarginBottom: true } ) ),
 		],
 		'invoiceninja/mini-cart': ( a, set ) => [

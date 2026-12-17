@@ -65,6 +65,11 @@ final class ProductSync {
 	public const HIDDEN_META = '_invoiceninja_hidden';
 
 	/**
+	 * Post meta of a product Invoice Ninja took off the site: deleted, archived or negative (price).
+	 */
+	public const REMOVED_META = '_invoiceninja_removed';
+
+	/**
 	 * Post meta: the public image documents the gallery should hold, and what it holds.
 	 */
 	public const GALLERY_WANT = '_invoiceninja_gallery_docs';
@@ -336,6 +341,9 @@ final class ProductSync {
 					'draft' === $desired['post']['post_status'] && 'draft' !== $status => 'draft',
 					default                                                          => 'update',
 				};
+				if ( 'unchanged' === $action ) {
+					self::noteRemoved( $post_id, $desired, $status );
+				}
 				if ( 'skip' === $action || 'unchanged' === $action ) {
 					$result['unchanged'] += 'unchanged' === $action ? 1 : 0;
 					$max                  = max( $max, $updated_at );
@@ -564,6 +572,9 @@ final class ProductSync {
 				'draft' === $desired['post']['post_status'] && 'draft' !== $status => 'drafted',
 				default                                                            => 'updated',
 			};
+			if ( 'unchanged' === $action ) {
+				self::noteRemoved( $post_id, $desired, is_string( $status ) ? $status : null );
+			}
 			if ( 'skipped' === $action || 'unchanged' === $action ) {
 				return $action;
 			}
@@ -776,20 +787,25 @@ final class ProductSync {
 	 * What the post should look like.
 	 *
 	 * @param array<string, mixed> $item Invoice Ninja product.
-	 * @return array{post: array<string, mixed>, meta: array<string, string>, image: string, tags: list<array{id: string, name: string}>|null, gallery: list<array{id: string, hash: string, type: string, name: string}>, hash: string, key: string}
+	 * @return array{post: array<string, mixed>, meta: array<string, string>, image: string, tags: list<array{id: string, name: string}>|null, gallery: list<array{id: string, hash: string, type: string, name: string}>, removed: string, hash: string, key: string}
 	 */
 	public static function desired( array $item ): array {
 		// Discount and credit items (a negative price) are never sold on their own: shoppers
 		// could add them to lower an order's total.
-		$hidden = ! empty( $item['is_deleted'] ) || ! empty( $item['archived_at'] ) || ( is_numeric( $item['price'] ?? null ) && (float) $item['price'] < 0 );
-		$text   = static fn( string $key ): string => sanitize_text_field( (string) ( $item[ $key ] ?? '' ) );
-		$num    = static fn( string $key ): string => is_numeric( $item[ $key ] ?? null ) ? (string) ( 0 + $item[ $key ] ) : '0';
-		$post   = array(
+		$removed = match ( true ) {
+			! empty( $item['is_deleted'] )  => 'deleted',
+			! empty( $item['archived_at'] ) => 'archived',
+			is_numeric( $item['price'] ?? null ) && (float) $item['price'] < 0 => 'negative',
+			default                         => '',
+		};
+		$text  = static fn( string $key ): string => sanitize_text_field( (string) ( $item[ $key ] ?? '' ) );
+		$num   = static fn( string $key ): string => is_numeric( $item[ $key ] ?? null ) ? (string) ( 0 + $item[ $key ] ) : '0';
+		$post  = array(
 			'post_title'   => sanitize_text_field( (string) ( $item['product_key'] ?? '' ) ),
 			'post_content' => wp_kses_post( (string) ( $item['notes'] ?? '' ) ),
-			'post_status'  => $hidden ? 'draft' : 'publish',
+			'post_status'  => '' !== $removed ? 'draft' : 'publish',
 		);
-		$meta   = array(
+		$meta  = array(
 			'product_id'        => self::cleanId( (string) ( $item['id'] ?? '' ) ),
 			'product_key'       => sanitize_text_field( (string) ( $item['product_key'] ?? '' ) ),
 			'price'             => $num( 'price' ),
@@ -809,7 +825,7 @@ final class ProductSync {
 			'tax_rate3'         => $num( 'tax_rate3' ),
 			'tax_id'            => $text( 'tax_id' ),
 		);
-		$image  = esc_url_raw( (string) ( $item['product_image'] ?? '' ) );
+		$image = esc_url_raw( (string) ( $item['product_image'] ?? '' ) );
 		// Invoice Ninja before tags existed sends none: leave the categories alone then.
 		$tags    = array_key_exists( 'tags', $item ) ? Categories::fromProduct( $item['tags'] ) : null;
 		$gallery = self::galleryFrom( $item['documents'] ?? null );
@@ -824,6 +840,9 @@ final class ProductSync {
 			'image'   => $image,
 			'tags'    => $tags,
 			'gallery' => $gallery,
+			// Not part of the hash: a new one would write every such product again, and take one
+			// an admin published by hand off the site.
+			'removed' => $removed,
 			'hash'    => sha1( (string) wp_json_encode( $hashed ) ),
 			// What shoppers notice (for the circuit breaker): not stock, costs, images or categories.
 			'key'     => sha1( (string) wp_json_encode( array( $post['post_title'], $post['post_content'], $post['post_status'], $meta['price'] ) ) ),
@@ -894,6 +913,21 @@ final class ProductSync {
 	}
 
 	/**
+	 * Keep the reason a draft is off the site up to date when nothing else about it changed
+	 * (archived before 2.6, or archived first and deleted later).
+	 *
+	 * @param int                  $post_id Post.
+	 * @param array<string, mixed> $desired Desired state.
+	 * @param string|null          $status  Current status.
+	 */
+	private static function noteRemoved( int $post_id, array $desired, ?string $status ): void {
+		$removed = (string) ( $desired['removed'] ?? '' );
+		if ( '' !== $removed && 'draft' === $status && (string) get_post_meta( $post_id, self::REMOVED_META, true ) !== $removed ) {
+			update_post_meta( $post_id, self::REMOVED_META, $removed );
+		}
+	}
+
+	/**
 	 * Create or update the post.
 	 *
 	 * @param int                  $post_id Existing post or 0.
@@ -901,7 +935,11 @@ final class ProductSync {
 	 * @param string|null          $status  Current status.
 	 */
 	private function write( int $post_id, array $desired, ?string $status ): int {
-		$extra  = array( '_invoiceninja_sync_key' => (string) ( $desired['key'] ?? '' ) );
+		$extra   = array( '_invoiceninja_sync_key' => (string) ( $desired['key'] ?? '' ) );
+		$removed = (string) ( $desired['removed'] ?? '' );
+		if ( '' !== $removed || ( $post_id > 0 && '' !== (string) get_post_meta( $post_id, self::REMOVED_META, true ) ) ) {
+			$extra[ self::REMOVED_META ] = $removed; // Emptied when the product is back.
+		}
 		$hidden = $post_id > 0 ? (string) get_post_meta( $post_id, self::HIDDEN_META, true ) : '';
 		if ( '' !== $hidden ) {
 			// Hidden from this site: it stays a draft and remembers the status it gets back.

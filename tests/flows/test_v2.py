@@ -1618,12 +1618,15 @@ def browser_store_smoke():
     try:
         path = lambda key: '/' + pages[key]['url'].split('8089/', 1)[-1]
         from lib import ROOT
-        cmd = ['docker', 'run', '--rm', '--network', 'container:invoiceninja-dev-wp-loopback-1',
-               '-v', os.path.join(ROOT, 'tests', 'browser') + ':/t:ro', 'mcr.microsoft.com/playwright/python:v1.48.0-jammy',
-               'sh', '-c', 'pip install -q playwright==1.48.0 >/dev/null 2>&1 && python /t/store_smoke.py "$0" "$1" "$2"', 'http://localhost:8089', path('shop'), path('checkout')]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-        check(result.returncode == 0 and 'browser smoke ok' in result.stdout, 'store works in a real browser', (result.stdout[-1500:], result.stderr[-3000:]))
+        for mode in ('cart', 'buy_now'):
+            b.api('POST', '/settings', {'store': {'mode': mode}})
+            cmd = ['docker', 'run', '--rm', '--network', 'container:invoiceninja-dev-wp-loopback-1',
+                   '-v', os.path.join(ROOT, 'tests', 'browser') + ':/t:ro', 'mcr.microsoft.com/playwright/python:v1.48.0-jammy',
+                   'sh', '-c', 'pip install -q playwright==1.48.0 >/dev/null 2>&1 && python /t/store_smoke.py "$0" "$1" "$2" "$3"', 'http://localhost:8089', path('shop'), path('checkout'), mode]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            check(result.returncode == 0 and 'browser smoke ok' in result.stdout, 'store works in a real browser (%s)' % mode, (result.stdout[-1500:], result.stderr[-3000:]))
     finally:
+        b.api('POST', '/settings', {'store': {'mode': 'cart'}})
         b.api('POST', '/store/display', {'action': 'legacy'})
 
 
@@ -1726,6 +1729,140 @@ def product_tags_photos_filters_and_the_product_page():
         sync(b)
         run_jobs('invoiceninja_sideload_gallery')
         wp('option', 'delete', 'in_mock_product_extras', check_ok=False)
+        wp_eval("wp_update_post(array('ID' => %s, 'post_content' => '%s'));" % (shop, content.replace("'", "\\'")))
+        b.api('POST', '/store/display', {'action': 'legacy'})
+
+
+@test
+def shops_by_category_request_quote_and_product_page_parts():
+    """A Products block shows chosen categories in their order, grouped, with descriptions; products
+    get a Request quote button; Settings > Store chooses what a product page shows."""
+    import json
+    import re
+    b, pages = blocks_store()
+    shop = str(pages['shop']['id'])
+    content = wp_eval("echo get_post_field('post_content', %s);" % shop)
+    path = '/' + pages['shop']['url'].split('8089/', 1)[-1]
+    tag = lambda i, name: {'id': i, 'name': name}
+
+    def shop_html(attributes, query=''):
+        wp_eval("wp_update_post(array('ID' => %s, 'post_content' => wp_slash('<!-- wp:invoiceninja/products %s /-->')));" % (shop, json.dumps(attributes)))
+        return Browser().get(path + (('&' if '?' in path else '?') + query if query else ''))[2].split('<body', 1)[-1]
+
+    titles = lambda html: re.findall(r'invoiceninja-card__title"><a[^>]*>([^<]+)<', html)
+    groups = lambda html: re.findall(r'invoiceninja-products__group-title"[^>]*>([^<]+)<', html)
+    option('in_mock_many', '4')
+    option('in_mock_product_extras', json.dumps({'P1': {'tags': [tag('T1', 'Tools'), tag('T2', 'Gifts')]}, 'P2': {'tags': [tag('T1', 'Tools')]}, 'P3': {'tags': [tag('T3', 'Swag')]}}))
+    quote = wp('post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Ask us', '--post_name=ask-us',
+               '--post_content=<!-- wp:invoiceninja/quote-form {"products":["P2"],"productMultiple":true} /-->', '--porcelain')
+    try:
+        sync(b, force=True)
+        _, rows = b.api('GET', '/admin/categories')
+        check([(r['id'], r['name'], r['slug'], r['count']) for r in rows] == [('T2', 'Gifts', 'gifts', 1), ('T3', 'Swag', 'swag', 1), ('T1', 'Tools', 'tools', 2)], 'the editor lists the categories', rows)
+        check(Browser().api('GET', '/admin/categories')[0] in (401, 403), 'but not for visitors')
+
+        # Only the chosen categories, by tag id or slug
+        html = shop_html({'categories': ['T3', 'gifts']})
+        check(titles(html) == ['Extra 3', 'Widget'], 'only products in the chosen categories', titles(html))
+        check(re.findall(r'name="category" value="([^"]*)" aria', html) == ['', 'swag', 'gifts'], 'the filter offers only those, in the order chosen', html[:3000])
+        check(titles(shop_html({'categories': ['T3', 'gifts']}, 'category=tools')) == ['Extra 3', 'Widget'], "another category can't be asked for")
+        check(titles(shop_html({'categories': ['Swag']})) == ['Extra 3'], 'slugs are read as WordPress saves them')
+        check(titles(shop_html({'categories': ['GONE']})) == [], 'a category that no longer exists shows nothing, not everything')
+
+        # A description, kept by the sync; the name stays Invoice Ninja's
+        term = wp_eval("echo get_term_by('slug', 'tools', 'invoiceninja_category')->term_id;")
+        st, _, form = b.get('/wp-admin/term.php?taxonomy=invoiceninja_category&tag_ID=%s&post_type=invoiceninja_product' % term)
+        nonce = re.search(r'name="_wpnonce" value="([^"]+)"', form)
+        check(st == 200 and nonce and 'name.readOnly = true' in form, 'a category can be edited', (st, form[:500]))
+        b.post('/wp-admin/edit-tags.php', {'action': 'editedtag', 'tag_ID': term, 'taxonomy': 'invoiceninja_category', '_wpnonce': nonce.group(1), 'name': 'Hacked', 'slug': 'hand-tools', 'description': 'Built to <b>last</b>.'})
+        saved = json.loads(wp_eval("$t = get_term(%s); echo wp_json_encode(array($t->name, $t->slug, $t->description));" % term))
+        check(saved == ['Tools', 'hand-tools', 'Built to <b>last</b>.'], 'its description and slug are saved, its name is not', saved)
+        _, _, listing = b.get('/wp-admin/edit-tags.php?taxonomy=invoiceninja_category&post_type=invoiceninja_product')
+        check('id="addtag"' not in listing and 'class="editinline"' not in listing.replace("'", '"') and 'term.php?taxonomy=invoiceninja_category' in listing, 'no Add new or Quick Edit, but a link to edit each')
+        option('in_mock_product_extras', json.dumps({'P1': {'tags': [tag('T1', 'Good tools'), tag('T2', 'Gifts')]}, 'P2': {'tags': [tag('T1', 'Good tools')]}, 'P3': {'tags': [tag('T3', 'Swag')]}}))
+        sync(b, force=True)
+        saved = json.loads(wp_eval("$t = get_term(%s); echo wp_json_encode(array($t->name, $t->slug, $t->description));" % term))
+        check(saved == ['Good tools', 'hand-tools', 'Built to <b>last</b>.'], 'a rename in Invoice Ninja keeps the slug and description chosen here', saved)
+
+        # Grouped by category
+        html = shop_html({'groupByCategory': True, 'perPage': 1})
+        check(groups(html) == ['Gifts', 'Good tools', 'Swag', 'More products'], 'a heading for each category, then the rest', groups(html))
+        check(titles(html) == ['Widget', 'Gadget', 'Widget', 'Extra 3', 'Extra 4'], 'every product on one page', titles(html))
+        check('<p>Built to <b>last</b>.</p>' in html, 'with the description', html[:4000])
+        html = shop_html({'groupByCategory': True, 'categories': ['T3', 'T1']})
+        check(groups(html) == ['Swag', 'Good tools'] and titles(html) == ['Extra 3', 'Gadget', 'Widget'], 'in the order chosen, without the rest', groups(html))
+        html = shop_html({'groupByCategory': True}, 'category=hand-tools')
+        check(groups(html) == ['Good tools'], 'the filter still works', groups(html))
+        check('<p>Built to <b>last</b>.</p>' in shop_html({}, 'category=hand-tools'), 'and shows the description without groups too')
+
+        # Request quote
+        check('invoiceninja-ask' not in shop_html({}), 'no Request quote button until a page is chosen')
+        b.api('POST', '/settings', {'pages': {'quote': int(quote)}, 'modules': {'quote_form': True}})
+        html = shop_html({})
+        check('/ask-us/?quote_product=P1"' in html and 'data-invoiceninja-add="P1"' in html, 'Request quote beside Add to cart', html[:4000])
+        check('invoiceninja-ask' not in shop_html({'showQuote': False}), 'a block can leave it out')
+        b.api('POST', '/settings', {'store': {'mode': 'off'}})
+        html = shop_html({})
+        check('/ask-us/?quote_product=P1"' in html and 'data-invoiceninja-add' not in html and 'invoiceninja-secondary' not in html, 'it works with ordering off, as the main button')
+        b.api('POST', '/settings', {'store': {'mode': 'cart'}})
+        chosen = lambda html: re.findall(r'name="product" value="([^"]+)"[^>]* checked', html)
+        offered = lambda html: re.findall(r'name="product" value="([^"]+)"', html)
+        _, _, html = Browser().get('/ask-us/?quote_product=P1')
+        check(chosen(html) == ['P1'] and offered(html) == ['P1', 'P2', 'not_sure'], 'the form opens with the product chosen, also one it does not list', (chosen(html), offered(html)))
+        _, _, html = Browser().get('/ask-us/?quote_product=P2')
+        check(chosen(html) == ['P2'] and offered(html) == ['P2', 'not_sure'], 'or one it does', (chosen(html), offered(html)))
+        for bad in ('NOPE', '%3Cscript%3E', 'not_sure'):
+            _, _, html = Browser().get('/ask-us/?quote_product=' + bad)
+            check(chosen(html) == [] and offered(html) == ['P2', 'not_sure'], 'anything else is ignored', (bad, offered(html)))
+        ids = product_ids()
+        wp_eval("(new InvoiceNinja\\Catalog\\Visibility())->hide(%s);" % ids['Widget'][0])
+        _, _, html = Browser().get('/ask-us/?quote_product=P1')
+        wp_eval("(new InvoiceNinja\\Catalog\\Visibility())->show(%s);" % ids['Widget'][0])
+        check(offered(html) == ['P2', 'not_sure'], 'a product hidden from the site is not offered through the link', offered(html))
+
+        # What a product's own page shows
+        permalink = '/' + wp_eval("echo get_permalink(%s);" % ids['Widget'][0]).split('8089/', 1)[-1]
+        price = 'class="invoiceninja-price"'
+        _, _, page = Browser().get(permalink)
+        page = page.split('<body', 1)[-1]
+        check(all(x in page for x in (price, 'data-invoiceninja-add="P1"', 'Widget description', 'quote_product=P1')), 'everything by default')
+        b.api('POST', '/settings', {'product_page': {'price': False, 'description': False, 'button': False, 'image': False}})
+        _, _, page = Browser().get(permalink)
+        page = page.split('<body', 1)[-1]
+        check(not any(x in page for x in (price, 'data-invoiceninja-add', 'Widget description', 'invoiceninja-gallery', 'wp-block-column ')) and 'quote_product=P1' in page, 'only what is ticked', page[:4000])
+        b.api('POST', '/settings', {'product_page': {'quote': False, 'stock': False}})
+        st, _, page = Browser().get(permalink)
+        check(st == 200 and 'class="invoiceninja-product"' not in page, 'nothing ticked leaves no empty box')
+
+        # Archived in Invoice Ninja: the list says so
+        option('in_mock_archived', 'P4')
+        sync(b, force=True)
+        _, _, listing = b.get('/wp-admin/edit.php?post_type=invoiceninja_product')
+        check('Archived in Invoice Ninja' in listing, 'the Products list says why a product is off the site')
+        extra = product_ids()['Extra 4'][0]
+        wp_eval("delete_post_meta(%s, '_invoiceninja_removed');" % extra)
+        _, _, listing = b.get('/wp-admin/edit.php?post_type=invoiceninja_product')
+        check('Not active in Invoice Ninja' in listing, 'also for one taken off before 2.6, which has no reason saved')
+        sync(b, force=True, full=True)
+        check(wp_eval("echo get_post_meta(%s, '_invoiceninja_removed', true);" % extra) == 'archived', 'until a sync saves it')
+        wp_eval("wp_update_post(array('ID' => %s, 'post_status' => 'publish'));" % extra)
+        sync(b, force=True, full=True)
+        check(wp_eval("echo get_post_status(%s);" % extra) == 'publish', 'one published again by hand stays published')
+        wp('option', 'delete', 'in_mock_archived')
+        sync(b, force=True)
+        _, _, listing = b.get('/wp-admin/edit.php?post_type=invoiceninja_product')
+        check('Archived in Invoice Ninja' not in listing, 'and not once it is back')
+    finally:
+        b.api('POST', '/settings', {'pages': {'quote': 0}, 'modules': {'quote_form': False}, 'store': {'mode': 'cart'},
+                                    'product_page': {k: True for k in ('image', 'price', 'stock', 'description', 'button', 'quote')}})
+        wp('post', 'delete', quote, '--force')
+        wp('option', 'delete', 'in_mock_many', check_ok=False)
+        wp('option', 'delete', 'in_mock_archived', check_ok=False)
+        option('in_mock_product_extras', json.dumps({p: {'tags': []} for p in ('P1', 'P2', 'P3')}))
+        sync(b, force=True)
+        wp('option', 'delete', 'in_mock_product_extras', check_ok=False)
+        wp_eval("foreach (get_posts(array('post_type' => 'invoiceninja_product', 'post_status' => 'any', 'numberposts' => -1)) as $p) { if (0 === strpos($p->post_title, 'Extra ')) { wp_delete_post($p->ID, true); } }"
+                "foreach (get_terms(array('taxonomy' => 'invoiceninja_category', 'hide_empty' => false)) as $t) { wp_delete_term($t->term_id, 'invoiceninja_category'); }")
         wp_eval("wp_update_post(array('ID' => %s, 'post_content' => '%s'));" % (shop, content.replace("'", "\\'")))
         b.api('POST', '/store/display', {'action': 'legacy'})
 

@@ -38,6 +38,16 @@ final class Store {
 	public const DESCRIPTOR_FIELDS = array( 'custom_value1', 'custom_value2', 'custom_value3', 'custom_value4' );
 
 	/**
+	 * Query arg a Request quote button adds to the form's page: the product to choose.
+	 */
+	public const QUOTE_ARG = 'quote_product';
+
+	/**
+	 * Products a shop grouped by category lists at most (it has no pages).
+	 */
+	public const GROUPED_MAX = 500;
+
+	/**
 	 * Stock below this shows "Only N left".
 	 */
 	public const LOW_STOCK = 5;
@@ -79,7 +89,10 @@ final class Store {
 		add_action( 'init', array( $this, 'productTemplate' ), 20 );
 		add_filter( 'the_content', array( $this, 'productContent' ), 9 );
 		add_action( 'template_redirect', array( $this, 'statusRedirect' ) );
-		add_action( 'init', array( Categories::class, 'register' ), 11 );
+		add_filter( 'has_post_thumbnail', array( $this, 'productHasThumbnail' ), 10, 2 );
+		add_filter( 'post_thumbnail_html', array( $this, 'productThumbnail' ), 10, 2 );
+		add_action( 'enqueue_block_editor_assets', array( $this, 'editorData' ) );
+		Categories::hooks();
 		$this->plugin->queue->handle( ProductSync::GALLERY_HOOK, fn( array $payload ) => ( new ImageSideloader( $this->plugin ) )->gallery( $payload ) );
 		// Find my order emails are sent in the background, so the reply's timing is the same either way.
 		$this->plugin->queue->handle( \InvoiceNinja\Commerce\Checkout::FIND_HOOK, fn( array $payload ) => $this->plugin->checkout->sendFindLink( $payload ) );
@@ -186,7 +199,7 @@ final class Store {
 			add_filter( 'get_block_file_template', array( $this, 'productFileTemplate' ), 10, 3 );
 			return;
 		}
-		register_block_template( 'invoiceninja//' . self::PRODUCT_TEMPLATE, self::productTemplateArgs() );
+		register_block_template( 'invoiceninja//' . self::PRODUCT_TEMPLATE, $this->productTemplateArgs() );
 	}
 
 	/**
@@ -210,7 +223,7 @@ final class Store {
 				return $templates;
 			}
 		}
-		$templates[] = self::productBlockTemplate();
+		$templates[] = $this->productBlockTemplate();
 		return $templates;
 	}
 
@@ -224,7 +237,7 @@ final class Store {
 	 */
 	public function productFileTemplate( $template, string $id = '', string $type = 'wp_template' ) {
 		if ( null === $template && 'wp_template' === $type && get_stylesheet() . '//' . self::PRODUCT_TEMPLATE === $id ) {
-			return self::productBlockTemplate();
+			return $this->productBlockTemplate();
 		}
 		return $template;
 	}
@@ -232,8 +245,8 @@ final class Store {
 	/**
 	 * The product template as WordPress 6.8+ builds it from register_block_template().
 	 */
-	private static function productBlockTemplate(): \WP_Block_Template {
-		$args                  = self::productTemplateArgs();
+	private function productBlockTemplate(): \WP_Block_Template {
+		$args                  = $this->productTemplateArgs();
 		$template              = new \WP_Block_Template();
 		$template->id          = get_stylesheet() . '//' . self::PRODUCT_TEMPLATE;
 		$template->theme       = get_stylesheet();
@@ -256,7 +269,15 @@ final class Store {
 	 *
 	 * @return array{title: string, description: string, post_types: array<int, string>, content: string}
 	 */
-	private static function productTemplateArgs(): array {
+	private function productTemplateArgs(): array {
+		$body = '<!-- wp:post-title {"level":1} /--><!-- wp:post-content {"layout":{"type":"default"}} /-->';
+		if ( $this->shows( 'image' ) ) {
+			$body = '<!-- wp:columns {"align":"wide","style":{"spacing":{"blockGap":{"left":"var:preset|spacing|50"}}}} -->'
+				. '<div class="wp-block-columns alignwide">'
+				. '<!-- wp:column --><div class="wp-block-column"><!-- wp:invoiceninja/product {"show":"gallery"} /--></div><!-- /wp:column -->'
+				. '<!-- wp:column {"verticalAlignment":"center"} --><div class="wp-block-column is-vertically-aligned-center">'
+				. $body . '</div><!-- /wp:column --></div><!-- /wp:columns -->';
+		}
 		return array(
 			'title'       => __( 'Invoice Ninja product', 'invoiceninja' ),
 			'description' => __( 'One product: image, price, Add to cart and description.', 'invoiceninja' ),
@@ -264,14 +285,25 @@ final class Store {
 			'content'     => '<!-- wp:template-part {"slug":"header","tagName":"header"} /-->'
 				. '<!-- wp:group {"tagName":"main","style":{"spacing":{"padding":{"top":"var:preset|spacing|60","bottom":"var:preset|spacing|60"}}},"layout":{"type":"constrained"}} -->'
 				. '<main class="wp-block-group" style="padding-top:var(--wp--preset--spacing--60);padding-bottom:var(--wp--preset--spacing--60)">'
-				. '<!-- wp:columns {"align":"wide","style":{"spacing":{"blockGap":{"left":"var:preset|spacing|50"}}}} -->'
-				. '<div class="wp-block-columns alignwide">'
-				. '<!-- wp:column --><div class="wp-block-column"><!-- wp:invoiceninja/product {"show":"gallery"} /--></div><!-- /wp:column -->'
-				. '<!-- wp:column {"verticalAlignment":"center"} --><div class="wp-block-column is-vertically-aligned-center">'
-				. '<!-- wp:post-title {"level":1} /--><!-- wp:post-content {"layout":{"type":"default"}} /-->'
-				. '</div><!-- /wp:column --></div><!-- /wp:columns --></main><!-- /wp:group -->'
+				. $body . '</main><!-- /wp:group -->'
 				. '<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->',
 		);
+	}
+
+	/**
+	 * What the block settings need to know about the store: how ordering works, and whether
+	 * products have a page to request a quote on.
+	 */
+	public function editorData(): void {
+		$data = array(
+			'mode'  => self::enabled() ? (string) $this->plugin->options->setting( 'store.mode' ) : 'off',
+			'quote' => '' !== $this->quotePage(),
+			'urls'  => array(
+				'settings'   => current_user_can( \InvoiceNinja\Core\Capabilities::MANAGE ) ? admin_url( 'admin.php?page=invoiceninja-settings&tab=store' ) : '',
+				'categories' => current_user_can( \InvoiceNinja\Core\Capabilities::MANAGE ) ? admin_url( 'edit-tags.php?taxonomy=' . Categories::TAXONOMY . '&post_type=' . ProductSync::POST_TYPE ) : '',
+			),
+		);
+		wp_add_inline_script( 'invoiceninja-blocks', 'window.invoiceNinjaBlocksStore = ' . wp_json_encode( $data ) . ';', 'before' );
 	}
 
 	/**
@@ -395,6 +427,23 @@ final class Store {
 	public function pageUrl( string $page ): string {
 		$id = (int) $this->plugin->options->setting( 'pages.' . $page );
 		return $id > 0 && 'publish' === get_post_status( $id ) ? (string) get_permalink( $id ) : '';
+	}
+
+	/**
+	 * The page Request quote buttons open, or an empty string when there is none: it's chosen
+	 * in Settings > Store, and the Quote Request Form has to be on.
+	 */
+	private function quotePage(): string {
+		return $this->plugin->options->setting( 'modules.quote_form' ) ? $this->pageUrl( 'quote' ) : '';
+	}
+
+	/**
+	 * Whether a product's own page shows one of its parts (Settings > Store > Product pages).
+	 *
+	 * @param string $part image, price, stock, description, button or quote.
+	 */
+	private function shows( string $part ): bool {
+		return $this->legacy() || (bool) $this->plugin->options->setting( 'product_page.' . $part );
 	}
 
 	/**
@@ -588,8 +637,50 @@ final class Store {
 		if ( '' !== $template && self::hasBuyBlock( parse_blocks( $template ) ) ) {
 			return $content;
 		}
-		$id = (string) get_post_meta( (int) get_the_ID(), 'product_id', true );
-		return $this->product( array( 'productId' => $id ) ) . $content;
+		$content = $this->shows( 'description' ) ? $content : '';
+		$id      = (string) get_post_meta( (int) get_the_ID(), 'product_id', true );
+		return $this->product(
+			array(
+				'productId'  => $id,
+				'showPrice'  => $this->shows( 'price' ),
+				'showStock'  => $this->shows( 'stock' ),
+				'showButton' => $this->shows( 'button' ),
+				'showQuote'  => $this->shows( 'quote' ),
+			)
+		) . $content;
+	}
+
+	/**
+	 * Whether this is the page of a product whose photos are turned off, in a classic theme. In
+	 * a block theme our template leaves the photos out, and one edited by the admin decides itself.
+	 *
+	 * @param int $post_id Post whose image is asked for.
+	 */
+	private function withoutPhotos( int $post_id ): bool {
+		return $post_id > 0 && empty( $GLOBALS['_wp_current_template_content'] ) && is_singular( ProductSync::POST_TYPE ) && (int) get_queried_object_id() === $post_id && ! $this->shows( 'image' );
+	}
+
+	/**
+	 * Themes that show the featured image themselves leave it out when photos are off.
+	 *
+	 * @param mixed $has  Whether the post has one.
+	 * @param mixed $post Post, its id, or null for the current one.
+	 * @return mixed
+	 */
+	public function productHasThumbnail( $has, $post = null ) {
+		$post = get_post( $post );
+		return $has && $post instanceof \WP_Post && $this->withoutPhotos( $post->ID ) ? false : $has;
+	}
+
+	/**
+	 * The same, for themes that print the featured image without asking first.
+	 *
+	 * @param mixed $html    Image.
+	 * @param mixed $post_id Post.
+	 * @return mixed
+	 */
+	public function productThumbnail( $html, $post_id = 0 ) {
+		return $this->withoutPhotos( (int) $post_id ) ? '' : $html;
 	}
 
 	/**
@@ -616,30 +707,35 @@ final class Store {
 	 * args (?category=, ?sort=), so they work without JavaScript and pages cache like any
 	 * other URL with a query.
 	 *
-	 * @param array<string, mixed> $a Attributes: columns, perPage, orderBy, showImage, showPrice, showStock, showExcerpt, showButton, soldOut, showFilter, showSort, descriptor.
+	 * @param array<string, mixed> $a Attributes: columns, perPage, orderBy, showImage, showPrice, showStock, showExcerpt, showButton, showQuote, soldOut, showFilter, showSort, descriptor, categories (tag ids or slugs, in order), groupByCategory.
 	 */
 	public function products( array $a ): string {
 		$a     = $a + array(
-			'columns'     => 3,
-			'perPage'     => 12,
-			'orderBy'     => 'title',
-			'showImage'   => true,
-			'showPrice'   => true,
-			'showStock'   => true,
-			'showExcerpt' => false,
-			'showButton'  => true,
-			'soldOut'     => 'show',
-			'showFilter'  => true,
-			'showSort'    => true,
-			'descriptor'  => '',
+			'columns'         => 3,
+			'perPage'         => 12,
+			'orderBy'         => 'title',
+			'showImage'       => true,
+			'showPrice'       => true,
+			'showStock'       => true,
+			'showExcerpt'     => false,
+			'showButton'      => true,
+			'showQuote'       => true,
+			'soldOut'         => 'show',
+			'showFilter'      => true,
+			'showSort'        => true,
+			'descriptor'      => '',
+			'categories'      => array(),
+			'groupByCategory' => false,
 		);
 		$state = $this->placeholder();
 		if ( null !== $state ) {
 			return $state;
 		}
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- filter links, nothing changes.
-		$categories = $a['showFilter'] ? Categories::forShop() : array();
-		$categories = count( $categories ) >= 2 ? $categories : array();
+		$only       = Categories::refs( $a['categories'] );
+		$grouped    = (bool) $a['groupByCategory'];
+		$shown      = $only || $grouped || $a['showFilter'] ? Categories::forShop( $only ) : array();
+		$categories = $a['showFilter'] && count( $shown ) >= 2 ? $shown : array();
 		$category   = isset( $_GET['category'] ) ? sanitize_title( wp_unslash( (string) $_GET['category'] ) ) : '';
 		$category   = isset( $categories[ $category ] ) ? $category : '';
 		$sort       = $a['showSort'] && isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( (string) $_GET['sort'] ) ) : '';
@@ -655,12 +751,12 @@ final class Store {
 			)[ (string) $a['orderBy'] ] ?? array( 'title', 'ASC', '' ),
 		};
 		// A static front page pages with "page", not "paged".
-		$paged = max( 1, (int) get_query_var( 'paged' ), (int) get_query_var( 'page' ) );
+		$paged = $grouped ? 1 : max( 1, (int) get_query_var( 'paged' ), (int) get_query_var( 'page' ) );
 		$args  = array(
 			'post_type'      => ProductSync::POST_TYPE,
 			'post_status'    => 'publish',
 			'has_password'   => false,
-			'posts_per_page' => max( 1, min( 100, (int) $a['perPage'] ) ),
+			'posts_per_page' => $grouped ? self::GROUPED_MAX : max( 1, min( 100, (int) $a['perPage'] ) ),
 			'paged'          => $paged,
 			'orderby'        => '' !== $order[2] ? array(
 				$order[0] => $order[1],
@@ -670,25 +766,38 @@ final class Store {
 			'meta_key'       => $order[2], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- only when sorting by price.
 			'no_found_rows'  => false,
 		);
-		if ( '' !== $category ) {
-			$args['tax_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- one category, when the shopper picks it.
+		if ( '' !== $category || $only ) {
+			$args['tax_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- the shopper's category, or the ones the block chose.
 				array(
 					'taxonomy' => Categories::TAXONOMY,
 					'field'    => 'slug',
-					'terms'    => $category,
+					'terms'    => '' !== $category ? array( $category ) : array_map( 'strval', array_keys( $shown ) ),
 				),
 			);
 		}
+		if ( $only && ! $shown ) {
+			$args['post__in'] = array( 0 ); // None of the chosen categories has products (any more): never the whole catalog instead.
+		}
 		$query = new \WP_Query( $args );
 		$this->enqueue();
-		$items = '';
+		$items  = '';
+		$groups = array();
 		foreach ( $query->posts as $post ) {
 			$card = $post instanceof \WP_Post ? $this->card( $post, $a ) : '';
-			if ( '' !== $card ) {
-				$items .= '<li class="invoiceninja-products__item">' . $card . '</li>';
+			if ( '' === $card ) {
+				continue;
+			}
+			$card   = '<li class="invoiceninja-products__item">' . $card . '</li>';
+			$items .= $card;
+			if ( $grouped ) {
+				$terms = get_the_terms( $post, Categories::TAXONOMY );
+				$slugs = array_intersect( is_array( $terms ) ? wp_list_pluck( $terms, 'slug' ) : array(), array_map( 'strval', array_keys( $shown ) ) );
+				foreach ( $slugs ? $slugs : array( '' ) as $slug ) {
+					$groups[ $slug ] = ( $groups[ $slug ] ?? '' ) . $card;
+				}
 			}
 		}
-		$toolbar = $this->toolbar( $categories, $category, (bool) $a['showSort'], $sort );
+		$toolbar = $this->toolbar( array_map( static fn( array $row ): string => $row['name'], $categories ), $category, (bool) $a['showSort'], $sort );
 		if ( '' !== $toolbar ) {
 			wp_enqueue_script( self::CATALOG );
 		}
@@ -696,10 +805,25 @@ final class Store {
 			if ( '' !== $category ) {
 				return '<div class="invoiceninja-products" data-invoiceninja-store>' . $toolbar . '<p class="invoiceninja-empty">' . esc_html__( 'Nothing in this category right now.', 'invoiceninja' ) . '</p></div>';
 			}
-			return '<div class="invoiceninja-products invoiceninja-empty"><p>' . esc_html__( 'No products to show yet.', 'invoiceninja' ) . '</p>' . $this->emptyShopNote() . '</div>';
+			return '<div class="invoiceninja-products invoiceninja-empty"><p>' . esc_html__( 'No products to show yet.', 'invoiceninja' ) . '</p>' . $this->emptyShopNote( (bool) $only ) . '</div>';
 		}
 		$columns = max( 1, min( 6, (int) $a['columns'] ) );
-		$html    = '<div class="invoiceninja-products" data-invoiceninja-store>' . $toolbar . '<ul class="invoiceninja-products__grid" style="--invoiceninja-columns:' . $columns . '">' . $items . '</ul>';
+		$grid    = static fn( string $cards ): string => '<ul class="invoiceninja-products__grid" style="--invoiceninja-columns:' . $columns . '">' . $cards . '</ul>';
+		$html    = '<div class="invoiceninja-products" data-invoiceninja-store>' . $toolbar;
+		if ( $grouped ) {
+			// The categories in their order, then products in none of them.
+			foreach ( '' !== $category ? array( $category => $shown[ $category ] ) : $shown as $slug => $row ) {
+				$html .= isset( $groups[ $slug ] ) ? $this->group( $row['name'], $row['description'], $grid( $groups[ $slug ] ) ) : '';
+			}
+			if ( isset( $groups[''] ) ) {
+				$html .= $shown ? $this->group( __( 'More products', 'invoiceninja' ), '', $grid( $groups[''] ) ) : $grid( $groups[''] );
+			}
+			return $html . '</div>';
+		}
+		if ( '' !== $category ) {
+			$html .= self::about( $shown[ $category ]['description'] );
+		}
+		$html .= $grid( $items );
 		if ( $query->max_num_pages > 1 ) {
 			$html .= '<nav class="invoiceninja-products__pages" aria-label="' . esc_attr__( 'Products pages', 'invoiceninja' ) . '">' . paginate_links(
 				array(
@@ -712,11 +836,39 @@ final class Store {
 	}
 
 	/**
-	 * What admins (only) see on an empty shop: where products come from.
+	 * One category in a shop grouped by category.
+	 *
+	 * @param string $name        Name.
+	 * @param string $description Description, or ''.
+	 * @param string $grid        Its products, already escaped.
 	 */
-	private function emptyShopNote(): string {
+	private function group( string $name, string $description, string $grid ): string {
+		$id = wp_unique_id( 'invoiceninja-category-' );
+		return '<section class="invoiceninja-products__group" aria-labelledby="' . esc_attr( $id ) . '"><h2 class="invoiceninja-products__group-title" id="' . esc_attr( $id ) . '">' . esc_html( $name ) . '</h2>'
+			. self::about( $description ) . $grid . '</section>';
+	}
+
+	/**
+	 * A category's description above its products.
+	 *
+	 * @param string $description Description (simple HTML allowed), or ''.
+	 */
+	private static function about( string $description ): string {
+		return '' === $description ? '' : '<div class="invoiceninja-products__about">' . wp_kses_post( wpautop( $description ) ) . '</div>';
+	}
+
+	/**
+	 * What admins (only) see on an empty shop: where products come from.
+	 *
+	 * @param bool $chosen Whether the block shows only some categories.
+	 */
+	private function emptyShopNote( bool $chosen ): string {
 		if ( ! current_user_can( \InvoiceNinja\Core\Capabilities::MANAGE ) ) {
 			return '';
+		}
+		if ( $chosen ) {
+			return '<div class="invoiceninja-notice invoiceninja-notice--admin"><strong>' . esc_html__( 'Only you can see this.', 'invoiceninja' ) . '</strong> '
+				. esc_html__( 'None of the categories chosen in this block has products on the site. Check the block’s Categories settings, and the product tags in Invoice Ninja.', 'invoiceninja' ) . '</div>';
 		}
 		return '<div class="invoiceninja-notice invoiceninja-notice--admin"><strong>' . esc_html__( 'Only you can see this.', 'invoiceninja' ) . '</strong> '
 			. esc_html__( 'Products come from Invoice Ninja. Add products there, then sync them here.', 'invoiceninja' )
@@ -852,6 +1004,9 @@ final class Store {
 		if ( $a['showButton'] ) {
 			$html .= $this->button( $id, $info, false );
 		}
+		if ( $a['showQuote'] ) {
+			$html .= $this->quoteButton( $id, $info, (bool) $a['showButton'] );
+		}
 		return '<article class="invoiceninja-card">' . $html . '</article>';
 	}
 
@@ -980,10 +1135,28 @@ final class Store {
 	}
 
 	/**
-	 * One product: price, stock and Add to cart (variations show only the price, the stock or
-	 * the photos).
+	 * "Request quote": a link to the Quote Request Form with this product already chosen, when
+	 * Settings > Store has a page for it.
 	 *
-	 * @param array<string, mixed> $a productId, show (all, price, stock, button, gallery), quantity, descriptor.
+	 * @param string               $id   Invoice Ninja product id.
+	 * @param array<string, mixed> $info Product info.
+	 * @param bool                 $buy  Whether the buy button is shown too: then this one is the quieter of the two.
+	 */
+	private function quoteButton( string $id, array $info, bool $buy ): string {
+		$page = $this->quotePage();
+		if ( '' === $page ) {
+			return '';
+		}
+		$buy = $buy && self::enabled() && 'off' !== $this->plugin->options->setting( 'store.mode' );
+		return '<p class="invoiceninja-ask"><a class="wp-element-button invoiceninja-ask__button' . ( $buy ? ' invoiceninja-secondary' : '' ) . '" rel="nofollow" href="' . esc_url( add_query_arg( self::QUOTE_ARG, rawurlencode( $id ), $page ) ) . '">'
+			. esc_html__( 'Request quote', 'invoiceninja' ) . '<span class="invoiceninja-sr"> ' . esc_html( (string) $info['title'] ) . '</span></a></p>';
+	}
+
+	/**
+	 * One product: price, stock, Add to cart and Request quote (variations show only the price,
+	 * the stock or the photos).
+	 *
+	 * @param array<string, mixed> $a productId, show (all, price, stock, button, gallery), quantity, descriptor, showQuote; and showPrice, showStock, showButton to leave those out of "all".
 	 */
 	public function product( array $a ): string {
 		$id = ProductSync::cleanId( (string) ( $a['productId'] ?? '' ) );
@@ -991,6 +1164,7 @@ final class Store {
 			$id = (string) get_post_meta( (int) get_the_ID(), 'product_id', true );
 		}
 		$show = (string) ( $a['show'] ?? 'all' );
+		$with = static fn( string $part ): bool => 'all' !== $show || (bool) ( $a[ $part ] ?? true );
 		if ( 'gallery' === $show ) {
 			// Photos need no price: a product that can't be bought (a draft being previewed,
 			// a negative price) still shows them, like the featured image did.
@@ -1007,23 +1181,23 @@ final class Store {
 		}
 		$this->enqueue();
 		$html = '';
-		if ( in_array( $show, array( 'all', 'price' ), true ) ) {
+		if ( in_array( $show, array( 'all', 'price' ), true ) && $with( 'showPrice' ) ) {
 			$html .= '<span class="invoiceninja-price">' . esc_html( $this->plugin->statics->money( $info['price'] ) ) . '</span>';
 		}
-		if ( in_array( $show, array( 'all', 'stock' ), true ) ) {
+		if ( in_array( $show, array( 'all', 'stock' ), true ) && $with( 'showStock' ) ) {
 			$html .= $this->stockText( $info );
 		}
 		if ( 'price' === $show || 'stock' === $show ) {
 			return '<span class="invoiceninja-product invoiceninja-product--' . esc_attr( $show ) . '">' . $html . '</span>';
 		}
 		$descriptor = 'all' === $show ? $this->descriptor( (int) $info['post_id'], (string) ( $a['descriptor'] ?? '' ) ) : '';
-		$out        = '<div class="invoiceninja-product" data-invoiceninja-store>'
-			. ( '' !== $descriptor ? '<p class="invoiceninja-product__descriptor">' . esc_html( $descriptor ) . '</p>' : '' )
+		$out        = ( '' !== $descriptor ? '<p class="invoiceninja-product__descriptor">' . esc_html( $descriptor ) . '</p>' : '' )
 			. ( '' !== $html ? '<p class="invoiceninja-product__meta">' . $html . '</p>' : '' );
 		if ( in_array( $show, array( 'all', 'button' ), true ) ) {
-			$out .= $this->button( $id, $info, (bool) ( $a['quantity'] ?? true ) );
+			$out .= $with( 'showButton' ) ? $this->button( $id, $info, (bool) ( $a['quantity'] ?? true ) ) : '';
+			$out .= ( $a['showQuote'] ?? true ) ? $this->quoteButton( $id, $info, $with( 'showButton' ) ) : '';
 		}
-		return $out . '</div>';
+		return '' === $out ? '' : '<div class="invoiceninja-product" data-invoiceninja-store>' . $out . '</div>';
 	}
 
 	/**

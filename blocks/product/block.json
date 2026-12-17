@@ -32,6 +32,10 @@
 			"type": "boolean",
 			"default": true
 		},
+		"showQuote": {
+			"type": "boolean",
+			"default": true
+		},
 		"descriptor": {
 			"type": "string",
 			"default": "",
