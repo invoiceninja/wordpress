@@ -208,22 +208,6 @@
 		} );
 		paintAlone(); // A product can be chosen already (a Request quote button, or a reload).
 
-		// "Learn more": the product's dialog. Esc closes it by itself, and focus returns to the button.
-		root.querySelectorAll( '[data-about]' ).forEach( ( button ) => {
-			const dialog = document.getElementById( button.getAttribute( 'data-about' ) );
-			if ( ! dialog || ! dialog.showModal ) {
-				button.hidden = true;
-				return;
-			}
-			button.addEventListener( 'click', () => dialog.showModal() );
-			dialog.addEventListener( 'click', ( e ) => {
-				// A click on the dialog itself, not its content, is on the backdrop.
-				if ( e.target === dialog || e.target.closest( '[data-about-close]' ) ) {
-					dialog.close();
-				}
-			} );
-		} );
-
 		// Logged in: fill in what the site knows, leaving anything already typed alone.
 		if ( store.loggedIn ) {
 			fetch( store.rest + '/quote-requests/me', { credentials: 'same-origin' } )

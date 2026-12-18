@@ -1656,9 +1656,34 @@
 		first.parentNode.insertBefore( banner, first );
 	}
 
+	// ---------- "Learn more" popups (shop cards and the quote form) ----------
+
+	// Esc closes a dialog by itself, and focus returns to the button.
+	function initAbout() {
+		document.querySelectorAll( '[data-about]' ).forEach( ( button ) => {
+			const dialog = document.getElementById( button.getAttribute( 'data-about' ) );
+			if ( ! dialog || ! dialog.showModal ) {
+				button.hidden = true;
+				return;
+			}
+			button.addEventListener( 'click', () => {
+				if ( ! dialog.open ) {
+					dialog.showModal();
+				}
+			} );
+			dialog.addEventListener( 'click', ( e ) => {
+				// A click on the dialog itself, not its content, is on the backdrop.
+				if ( e.target === dialog || e.target.closest( '[data-about-close]' ) ) {
+					dialog.close();
+				}
+			} );
+		} );
+	}
+
 	// ---------- Start ----------
 
 	function boot() {
+		initAbout();
 		initAddForms();
 		initMiniCarts();
 		document.querySelectorAll( '[data-invoiceninja-checkout]' ).forEach( initCheckout );

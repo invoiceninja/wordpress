@@ -100,6 +100,14 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.7.0 =
+* New: the Products block can show products in your own order. Choose Order by → Your own order and move them up or down in the block's settings. The order also applies within each category, and new products go at the end.
+* New: a "Learn more" link on the Products block's cards opens the product's photo and whole description in a popup, without leaving the shop (Show → "Learn more" link).
+* New: Settings → Store → Product pages can put the price and buttons below the description.
+* New: the Pricing Table can be one table, with the plans across the top, every perk down the side, and the Subscribe buttons in the last row (Show what's included → In one table, with the plans across the top).
+* New: in a plan's What's included, start a line with "# " for a section heading ("# Support"), and add a note under a perk after a | ("Cloud workspace | For files and passwords"). It works in every Pricing Table layout. If a perk you wrote before has a | in it, the part after it now shows as a note.
+* Improved: a plan can list up to 40 lines in What's included.
+
 = 2.6.0 =
 * New: a Request quote button on products, in the shop and on their own pages. It opens your Quote Request Form with that product already chosen. Choose the form's page in Settings → Store. It works beside Add to cart or Buy now, and with online ordering off.
 * New: the Products block can show only the categories you choose (your Invoice Ninja product tags), so you can have several shops, each on its own page.

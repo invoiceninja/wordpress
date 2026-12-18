@@ -464,7 +464,8 @@ final class Routes {
 	}
 
 	/**
-	 * GET /admin/products — synced products for the block editor's product picker (not those hidden from the site).
+	 * GET /admin/products — synced products for the block editor's product picker and product
+	 * order (not those hidden from the site).
 	 */
 	public function adminProducts( \WP_REST_Request $request ): \WP_REST_Response {
 		$args = array(
@@ -493,9 +494,22 @@ final class Routes {
 			if ( '' === $id || ( $hidden && 'publish' !== (string) get_post_meta( $p->ID, \InvoiceNinja\Catalog\ProductSync::HIDDEN_META, true ) ) ) {
 				continue;
 			}
-			$row = array(
-				'id'    => $id,
-				'title' => html_entity_decode( wp_strip_all_tags( get_the_title( $p ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			$terms = get_the_terms( $p, \InvoiceNinja\Catalog\Categories::TAXONOMY );
+			$row   = array(
+				'id'         => $id,
+				'title'      => html_entity_decode( wp_strip_all_tags( get_the_title( $p ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				// Shown on the site (not a draft because Invoice Ninja deleted, archived or deactivated it).
+				'onSite'     => 'publish' === $p->post_status,
+				// Its categories as the Products block saves them (tag ids) and by slug, so a block's product order can list only its own.
+				'categories' => is_array( $terms ) ? array_values(
+					array_filter(
+						array_merge(
+							array_map( static fn( \WP_Term $t ): string => (string) get_term_meta( $t->term_id, \InvoiceNinja\Catalog\Categories::TAG_META, true ), $terms ),
+							wp_list_pluck( $terms, 'slug' )
+						),
+						static fn( string $ref ): bool => '' !== $ref
+					)
+				) : array(),
 			);
 			if ( $with_hidden ) {
 				$row['hidden'] = $hidden;

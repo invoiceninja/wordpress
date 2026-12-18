@@ -28,8 +28,16 @@
 			"enum": [
 				"title",
 				"price",
-				"date"
+				"date",
+				"custom"
 			]
+		},
+		"productOrder": {
+			"type": "array",
+			"default": [],
+			"items": {
+				"type": "string"
+			}
 		},
 		"showImage": {
 			"type": "boolean",
@@ -44,6 +52,10 @@
 			"default": true
 		},
 		"showExcerpt": {
+			"type": "boolean",
+			"default": false
+		},
+		"learnMore": {
 			"type": "boolean",
 			"default": false
 		},

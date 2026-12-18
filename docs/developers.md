@@ -117,7 +117,7 @@ Or in `theme.json`:
 
 ### Product pages
 
-With the Blocks display, block themes get an **Invoice Ninja product** template: the image beside the title, price, Add to cart and description. Edit it in **Appearance → Editor → Templates**, or ship your own `templates/single-invoiceninja_product.html` in the theme, which takes priority. A template that contains the Product block shows it once; otherwise the price and Add to cart are added above the description. Classic themes use their own `single.php`.
+With the Blocks display, block themes get an **Invoice Ninja product** template: the image beside the title, price, Add to cart and description. Edit it in **Appearance → Editor → Templates**, or ship your own `templates/single-invoiceninja_product.html` in the theme, which takes priority. A template that contains the Product block shows it once; otherwise the price and Add to cart are added above the description, or below it with **Put the price and buttons below the description** in **Settings → Store → Product pages**. Classic themes use their own `single.php`.
 
 **Settings → Store → Product pages** chooses what that template and the added price and buttons show. With photos off, classic themes leave the featured image out of product pages too. If you edit the template, the blocks in it decide.
 

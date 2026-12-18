@@ -20,6 +20,9 @@ use InvoiceNinja\Webhooks\Events;
  */
 final class Blocks {
 
+	/** Lines of "What's included" a plan keeps, section headings included. */
+	public const MAX_PERKS = 40;
+
 	public const HANDLE = 'invoiceninja-subscriptions';
 
 	/**
@@ -105,7 +108,7 @@ final class Blocks {
 
 	/**
 	 * The merchant's per-plan text from the planDetails attribute: {id: {name, description,
-	 * perks}}, perks one per line. Everything is optional and nothing has a default.
+	 * perks}}, perks one per line (see perk()). Everything is optional and nothing has a default.
 	 *
 	 * @param mixed $value Attribute.
 	 * @return array<string, array{name: string, description: string, perks: list<string>}>
@@ -127,10 +130,26 @@ final class Blocks {
 			$out[ (string) $id ] = array(
 				'name'        => mb_substr( trim( sanitize_text_field( $text( 'name' ) ) ), 0, 100 ),
 				'description' => mb_substr( trim( sanitize_textarea_field( $text( 'description' ) ) ), 0, 500 ),
-				'perks'       => array_slice( $perks, 0, 12 ),
+				'perks'       => array_slice( $perks, 0, self::MAX_PERKS ),
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * One line of a plan's "What's included": "# Name" starts a section (a # and a space, so
+	 * "#1 rated support" stays a perk), and "Perk | note" adds a smaller line under the perk.
+	 *
+	 * @param string $line Line.
+	 * @return array{0: bool, 1: string, 2: string, 3: string} Whether it's a section heading, its text, its note, and its key (the same perk on two plans shares a row).
+	 */
+	public static function perk( string $line ): array {
+		if ( 1 === preg_match( '/^#+\s/u', $line ) ) {
+			$text = trim( ltrim( $line, '#' ) );
+			return array( true, $text, '', 'h' . mb_strtolower( $text ) );
+		}
+		$parts = array_map( 'trim', explode( '|', $line, 2 ) );
+		return array( false, $parts[0], $parts[1] ?? '', 'p' . mb_strtolower( $parts[0] ) );
 	}
 
 	/**
@@ -228,7 +247,7 @@ final class Blocks {
 	/**
 	 * Pricing Table.
 	 *
-	 * @param array<string, mixed> $a ids ("a,b"), yearly ("a:x" pairs), highlight, buttonLabel, showTrial, showSavingsHint, planDetails, perksLayout ("cards" or "table").
+	 * @param array<string, mixed> $a ids ("a,b"), yearly ("a:x" pairs), highlight, buttonLabel, showTrial, showSavingsHint, planDetails, perksLayout ("cards", "table" for a comparison table under the cards, or "plans" for one table with the plans across the top).
 	 */
 	public function pricingTable( array $a ): string {
 		$ids   = self::ids( $a['ids'] ?? '' );
@@ -264,7 +283,9 @@ final class Blocks {
 		$hl      = Events::cleanId( $a['highlight'] ?? '' );
 		$details = self::details( $a['planDetails'] ?? array() );
 		$saved   = self::pairSavings( $plans, (string) ( $this->plugin->state->get()['company']['currency_id'] ?? '' ) );
-		$compare = 'table' === ( $a['perksLayout'] ?? 'cards' );
+		$layout  = (string) ( $a['perksLayout'] ?? 'cards' );
+		$compare = 'table' === $layout;
+		$as_grid = 'plans' === $layout;
 		$html    = '';
 		if ( null !== $toggle ) {
 			[ $first, $alt ] = $toggle;
@@ -289,17 +310,30 @@ final class Blocks {
 			// A paired plan's other period shares the card's text unless it has its own.
 			$other     = null !== $alt ? self::merge( $details[ (string) $alt['id'] ] ?? null, $own ) : null;
 			$saving    = $saved[ $i ] ?? null;
+			$saves     = static fn( array $sub ): float => null !== $saving && $saving['yearly_id'] === (string) $sub['id'] ? $saving['amount'] : 0.0;
+			$period    = fn( array $sub, ?array $text ): array => array(
+				self::shownName( $sub, $text ),
+				$text['perks'] ?? array(),
+				$as_grid ? $this->columnHead( $sub, $trial, $featured, $text, $saves( $sub ) ) : '',
+				$as_grid ? $this->action( $sub, $label, self::shownName( $sub, $text ) ) : '',
+			);
 			$columns[] = array(
 				'featured' => $featured,
-				'base'     => array( self::shownName( $base, $own ), $own['perks'] ?? array() ),
-				'alt'      => null !== $alt ? array( self::shownName( $alt, $other ), $other['perks'] ?? array() ) : null,
+				'base'     => $period( $base, $own ),
+				'alt'      => null !== $alt ? $period( $alt, $other ) : null,
 			);
-			$items    .= '<li class="invoiceninja-plan' . ( $featured ? ' is-featured' : '' ) . '">'
-				. '<div class="invoiceninja-plan__body" data-period="base">' . $this->plan( $base, $label, $trial, $featured, $compare ? self::withoutPerks( $own ) : $own, null !== $saving && $saving['yearly_id'] === (string) $base['id'] ? $saving['amount'] : 0.0 ) . '</div>'
-				. ( null !== $alt ? '<div class="invoiceninja-plan__body" data-period="alt" hidden>' . $this->plan( $alt, $label, $trial, $featured, $compare ? self::withoutPerks( $other ) : $other, null !== $saving && $saving['yearly_id'] === (string) $alt['id'] ? $saving['amount'] : 0.0 ) . '</div>' : '' )
+			if ( $as_grid ) {
+				continue;
+			}
+			$items .= '<li class="invoiceninja-plan' . ( $featured ? ' is-featured' : '' ) . '">'
+				. '<div class="invoiceninja-plan__body" data-period="base">' . $this->plan( $base, $label, $trial, $featured, $compare ? self::withoutPerks( $own ) : $own, $saves( $base ) ) . '</div>'
+				. ( null !== $alt ? '<div class="invoiceninja-plan__body" data-period="alt" hidden>' . $this->plan( $alt, $label, $trial, $featured, $compare ? self::withoutPerks( $other ) : $other, $saves( $alt ) ) . '</div>' : '' )
 				. '</li>';
 		}
 		$count = count( $plans );
+		if ( $as_grid ) {
+			return '<div class="invoiceninja-pricing is-table" data-invoiceninja-pricing>' . $html . self::comparison( $columns, true ) . '</div>';
+		}
 		return '<div class="invoiceninja-pricing' . ( 1 === $count ? ' is-single' : '' ) . '" data-invoiceninja-pricing>' . $html
 			. '<ul class="invoiceninja-pricing__plans" role="list" aria-label="' . esc_attr__( 'Plans', 'invoiceninja' ) . '" style="--invoiceninja-columns:' . (int) min( 4, $count ) . '">' . $items . '</ul>'
 			. ( $compare ? self::comparison( $columns ) : '' ) . '</div>';
@@ -328,48 +362,95 @@ final class Blocks {
 	/**
 	 * The comparison table: every perk once, down the side, in the order the plans list them,
 	 * with a check or a cross for each plan. Perks written the same way on several plans share a
-	 * row. Where a paired plan's other period has a different name or perks, its cells carry
-	 * both, and the toggle shows the right one.
+	 * row, and "# Name" lines start a section. Where a paired plan's other period has a
+	 * different name or perks, its cells carry both, and the toggle shows the right one.
 	 *
-	 * @param list<array{featured: bool, base: array{0: string, 1: list<string>}, alt: array{0: string, 1: list<string>}|null}> $columns One per card.
+	 * With $plans it is the whole Pricing Table: each column is headed by its plan (name, price,
+	 * description), and the last row has the Subscribe buttons.
+	 *
+	 * @param list<array{featured: bool, base: array<int, mixed>, alt: array<int, mixed>|null}> $columns One per plan, each period as [name, perks], plus [2] its head and [3] its button with $plans.
+	 * @param bool                                                                            $plans   The plans themselves are the table.
 	 */
-	public static function comparison( array $columns ): string {
-		$rows = array();
+	public static function comparison( array $columns, bool $plans = false ): string {
+		// Each perk goes in the section it was first listed under, so a perk only a bigger plan
+		// has still lands in its own section, not after the sections a smaller plan listed.
+		// Keys have a prefix, so a perk like "100" doesn't become an integer key.
+		$sections = array( '' => array( '', array() ) );
+		$found    = array();
 		foreach ( $columns as $column ) {
-			foreach ( array_merge( $column['base'][1], null !== $column['alt'] ? $column['alt'][1] : array() ) as $perk ) {
-				// Keyed with a prefix, so a perk like "100" doesn't become an integer key.
-				$rows[ 'p' . mb_strtolower( $perk ) ] ??= $perk;
+			foreach ( array_filter( array( $column['base'][1], null !== $column['alt'] ? $column['alt'][1] : null ), 'is_array' ) as $lines ) {
+				$section = '';
+				foreach ( $lines as $line ) {
+					[ $heading, $text, $note, $key ] = self::perk( (string) $line );
+					if ( '' === $text ) {
+						continue;
+					}
+					if ( $heading ) {
+						$section            = $key;
+						$sections[ $key ] ??= array( $text, array() );
+						continue;
+					}
+					$found[ $key ]              ??= $section;
+					$at                           = $found[ $key ];
+					$sections[ $at ][1][ $key ] ??= array( $text, $note );
+					if ( '' === $sections[ $at ][1][ $key ][1] ) {
+						$sections[ $at ][1][ $key ][1] = $note;
+					}
+				}
 			}
 		}
-		if ( ! $rows ) {
+		$rows = array();
+		foreach ( $sections as $section => [ $name, $perks ] ) {
+			if ( $perks ) {
+				$rows += ( '' !== $section ? array( $section => array( true, $name, '' ) ) : array() )
+					+ array_map( static fn( array $perk ): array => array( false, $perk[0], $perk[1] ), $perks );
+			}
+		}
+		if ( ! $rows && ! $plans ) {
 			return '';
 		}
 		// The same text in both periods is said once; otherwise each period has its own, toggled.
-		$both  = static function ( array $column, callable $render ): string {
+		$tag   = $plans ? 'div' : 'span';
+		$both  = static function ( array $column, callable $render ) use ( $tag ): string {
 			$base = $render( $column['base'] );
 			$alt  = null !== $column['alt'] ? $render( $column['alt'] ) : $base;
-			return $alt === $base ? $base : '<span data-period="base">' . $base . '</span><span data-period="alt" hidden>' . $alt . '</span>';
+			return $alt === $base ? $base : '<' . $tag . ' data-period="base">' . $base . '</' . $tag . '><' . $tag . ' data-period="alt" hidden>' . $alt . '</' . $tag . '>';
 		};
 		$check = '<svg class="invoiceninja-compare__mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="invoiceninja-sr">' . esc_html__( 'Included', 'invoiceninja' ) . '</span>';
 		$cross = '<svg class="invoiceninja-compare__mark is-no" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M7 7l10 10M17 7L7 17"/></svg><span class="invoiceninja-sr">' . esc_html__( 'Not included', 'invoiceninja' ) . '</span>';
+		$class = static fn( array $column ): string => $column['featured'] ? ' class="is-featured"' : '';
+		$keys  = static fn( array $period ): array => array_map( static fn( $line ): string => self::perk( (string) $line )[3], $period[1] );
 
 		$head = '<tr><td></td>';
 		foreach ( $columns as $column ) {
-			$head .= '<th scope="col"' . ( $column['featured'] ? ' class="is-featured"' : '' ) . '>' . $both( $column, static fn( array $period ): string => esc_html( $period[0] ) ) . '</th>';
+			// In the plans table the head holds the whole plan; screen readers say only its name with each cell.
+			$head .= '<th scope="col"' . $class( $column ) . ( $plans ? ' abbr="' . esc_attr( (string) $column['base'][0] ) . '"' : '' ) . '>' . $both( $column, static fn( array $period ): string => $plans ? (string) ( $period[2] ?? '' ) : esc_html( $period[0] ) ) . '</th>';
 		}
 		$body = '';
-		foreach ( $rows as $key => $perk ) {
-			$key   = substr( (string) $key, 1 );
-			$body .= '<tr><th scope="row">' . esc_html( $perk ) . '</th>';
+		foreach ( $rows as $key => [ $heading, $text, $note ] ) {
+			if ( $heading ) {
+				// Each section is its own row group, headed by its name.
+				$body .= ( '' !== $body ? '</tbody><tbody>' : '' ) . '<tr class="invoiceninja-compare__section"><th scope="rowgroup" colspan="' . ( count( $columns ) + 1 ) . '">' . esc_html( $text ) . '</th></tr>';
+				continue;
+			}
+			$body .= '<tr><th scope="row">' . esc_html( $text ) . ( '' !== $note ? '<span class="invoiceninja-compare__note">' . esc_html( $note ) . '</span>' : '' ) . '</th>';
 			foreach ( $columns as $column ) {
-				$has   = static fn( array $period ): string => in_array( $key, array_map( 'mb_strtolower', $period[1] ), true ) ? $check : $cross;
-				$body .= '<td' . ( $column['featured'] ? ' class="is-featured"' : '' ) . '>' . $both( $column, $has ) . '</td>';
+				$has   = static fn( array $period ): string => in_array( (string) $key, $keys( $period ), true ) ? $check : $cross;
+				$body .= '<td' . $class( $column ) . '>' . $both( $column, $has ) . '</td>';
 			}
 			$body .= '</tr>';
 		}
-		return '<div class="invoiceninja-pricing__compare" role="region" tabindex="0" aria-label="' . esc_attr__( 'Compare plans', 'invoiceninja' ) . '"><table>'
-			. '<caption class="invoiceninja-sr">' . esc_html__( 'What each plan includes', 'invoiceninja' ) . '</caption>'
-			. '<thead>' . $head . '</tr></thead><tbody>' . $body . '</tbody></table></div>';
+		$foot = '';
+		if ( $plans ) {
+			$foot = '<tfoot><tr><td></td>';
+			foreach ( $columns as $column ) {
+				$foot .= '<td' . $class( $column ) . '>' . $both( $column, static fn( array $period ): string => (string) ( $period[3] ?? '' ) ) . '</td>';
+			}
+			$foot .= '</tr></tfoot>';
+		}
+		return '<div class="invoiceninja-pricing__compare' . ( $plans ? ' is-plans' : '' ) . '" role="region" tabindex="0" aria-label="' . esc_attr( $plans ? __( 'Plans', 'invoiceninja' ) : __( 'Compare plans', 'invoiceninja' ) ) . '"><table>'
+			. '<caption class="invoiceninja-sr">' . esc_html( $plans ? __( 'Plans and what each one includes', 'invoiceninja' ) : __( 'What each plan includes', 'invoiceninja' ) ) . '</caption>'
+			. '<thead>' . $head . '</tr></thead><tbody>' . $body . '</tbody>' . $foot . '</table></div>';
 	}
 
 	/**
@@ -412,8 +493,6 @@ final class Blocks {
 	 * @param float                                                             $saving   What this (yearly) plan saves a year, 0 for none.
 	 */
 	private function plan( array $sub, string $label, bool $trial, bool $featured, ?array $details = null, float $saving = 0.0 ): string {
-		// "Free / month" reads oddly, so a free plan has no period.
-		$per  = $sub['recurring'] && (float) $sub['price'] > 0 ? Frequency::per( (int) $sub['frequency_id'] ) : '';
 		$name = self::shownName( $sub, $details );
 		$html = '<div class="invoiceninja-plan__head"><h3 class="invoiceninja-plan__name">' . esc_html( $name ) . '</h3>'
 			// Said in words, after the name, so it isn't only the heavier border.
@@ -421,7 +500,33 @@ final class Blocks {
 		$html .= null !== $details && '' !== $details['description']
 			? '<p class="invoiceninja-plan__description">' . nl2br( esc_html( $details['description'] ) ) . '</p>'
 			: '<div class="invoiceninja-plan__description"></div>';
-		$html .= '<div class="invoiceninja-plan__pricing"><p class="invoiceninja-plan__price"><span class="invoiceninja-price">' . esc_html( $this->shownPrice( $sub ) ) . '</span>'
+		$html .= $this->pricing( $sub, $trial, $saving );
+		$check = '<svg class="invoiceninja-plan__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+		$items = '';
+		foreach ( null !== $details ? $details['perks'] : array() as $line ) {
+			[ $heading, $text, $note ] = self::perk( $line );
+			if ( '' === $text ) {
+				continue;
+			}
+			$items .= $heading
+				? '<li class="invoiceninja-plan__section">' . esc_html( $text ) . '</li>'
+				: '<li>' . $check . '<span>' . esc_html( $text ) . ( '' !== $note ? '<span class="invoiceninja-plan__note">' . esc_html( $note ) . '</span>' : '' ) . '</span></li>';
+		}
+		$html .= '' !== $items ? '<ul class="invoiceninja-plan__perks" role="list">' . $items . '</ul>' : '<div class="invoiceninja-plan__perks"></div>';
+		return $html . '<p class="invoiceninja-plan__action">' . $this->action( $sub, $label, $name ) . '</p>';
+	}
+
+	/**
+	 * A plan's price, with its saving and free trial.
+	 *
+	 * @param array<string, mixed> $sub    Subscription.
+	 * @param bool                 $trial  Show the trial.
+	 * @param float                $saving What this (yearly) plan saves a year, 0 for none.
+	 */
+	private function pricing( array $sub, bool $trial, float $saving ): string {
+		// "Free / month" reads oddly, so a free plan has no period.
+		$per  = $sub['recurring'] && (float) $sub['price'] > 0 ? Frequency::per( (int) $sub['frequency_id'] ) : '';
+		$html = '<div class="invoiceninja-plan__pricing"><p class="invoiceninja-plan__price"><span class="invoiceninja-price">' . esc_html( $this->shownPrice( $sub ) ) . '</span>'
 			. ( '' !== $per ? ' <span class="invoiceninja-plan__per">' . esc_html( $per ) . '</span>' : '' ) . '</p>';
 		if ( $saving > 0 ) {
 			/* translators: %s: amount of money */
@@ -431,21 +536,37 @@ final class Blocks {
 			/* translators: %d: number of days */
 			$html .= '<p class="invoiceninja-plan__trial">' . esc_html( sprintf( _n( '%d-day free trial', '%d-day free trial', (int) $sub['trial_days'], 'invoiceninja' ), (int) $sub['trial_days'] ) ) . '</p>';
 		}
-		$html .= '</div>';
-		if ( null !== $details && $details['perks'] ) {
-			$check = '<svg class="invoiceninja-plan__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-			$html .= '<ul class="invoiceninja-plan__perks" role="list">';
-			foreach ( $details['perks'] as $perk ) {
-				$html .= '<li>' . $check . '<span>' . esc_html( $perk ) . '</span></li>';
-			}
-			$html .= '</ul>';
-		} else {
-			$html .= '<div class="invoiceninja-plan__perks"></div>';
-		}
+		return $html . '</div>';
+	}
+
+	/**
+	 * A plan's Subscribe button.
+	 *
+	 * @param array<string, mixed> $sub   Subscription.
+	 * @param string               $label Button label, or '' for the default.
+	 * @param string               $name  The plan's shown name, for screen readers.
+	 */
+	private function action( array $sub, string $label, string $name ): string {
 		$text = '' !== $label ? $label : ( $sub['trial_enabled'] && (int) $sub['trial_days'] > 0 ? __( 'Start free trial', 'invoiceninja' ) : __( 'Subscribe', 'invoiceninja' ) );
-		return $html . '<p class="invoiceninja-plan__action"><a class="wp-element-button invoiceninja-subscribe" rel="nofollow" href="' . esc_url( self::subscribeUrl( (string) $sub['id'] ) ) . '">' . esc_html( $text )
+		return '<a class="wp-element-button invoiceninja-subscribe" rel="nofollow" href="' . esc_url( self::subscribeUrl( (string) $sub['id'] ) ) . '">' . esc_html( $text )
 			/* translators: %s: plan name */
-			. '<span class="invoiceninja-sr"> ' . esc_html( sprintf( __( '(%s)', 'invoiceninja' ), $name ) ) . '</span></a></p>';
+			. '<span class="invoiceninja-sr"> ' . esc_html( sprintf( __( '(%s)', 'invoiceninja' ), $name ) ) . '</span></a>';
+	}
+
+	/**
+	 * A plan at the head of its column, when the plans themselves are the table.
+	 *
+	 * @param array<string, mixed>                                              $sub      Subscription.
+	 * @param bool                                                              $trial    Show the trial.
+	 * @param bool                                                              $featured Highlighted.
+	 * @param array{name: string, description: string, perks: list<string>}|null $details The merchant's text.
+	 * @param float                                                             $saving   What this (yearly) plan saves a year, 0 for none.
+	 */
+	private function columnHead( array $sub, bool $trial, bool $featured, ?array $details, float $saving ): string {
+		return '<span class="invoiceninja-plan__name">' . esc_html( self::shownName( $sub, $details ) ) . '</span>'
+			. ( $featured ? '<span class="invoiceninja-plan__badge">' . esc_html__( 'Most popular', 'invoiceninja' ) . '</span>' : '' )
+			. $this->pricing( $sub, $trial, $saving )
+			. ( null !== $details && '' !== $details['description'] ? '<p class="invoiceninja-plan__description">' . nl2br( esc_html( $details['description'] ) ) . '</p>' : '' );
 	}
 
 	/**

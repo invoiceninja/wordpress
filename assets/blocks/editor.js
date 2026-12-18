@@ -112,6 +112,42 @@
 			list.filter( ( c ) => ! chosen.includes( c.id ) && ! chosen.includes( c.slug ) ).map( ( c ) => h( CheckboxControl, { key: c.id, label: c.name, checked: false, onChange: () => onChange( chosen.concat( [ c.id ] ) ), __nextHasNoMarginBottom: true } ) ) );
 	}
 
+	// A Products block's own order: the products it can show, moved up and down. Those not
+	// moved yet (new ones too) follow by name, as the shop shows them.
+	function ProductOrder( { value, categories, onChange } ) {
+		const list = useProducts();
+		if ( ! list ) {
+			return h( Spinner );
+		}
+		const only = Array.isArray( categories ) ? categories.map( String ) : [];
+		const lower = only.map( ( c ) => c.toLowerCase() );
+		const mine = list.filter( ( p ) => p.onSite !== false ).filter( ( p ) => ! only.length || ( p.categories || [] ).some( ( c ) => only.includes( c ) || lower.includes( String( c ).toLowerCase() ) ) );
+		const saved = Array.isArray( value ) ? value : [];
+		const at = ( p ) => {
+			const i = saved.indexOf( p.id );
+			return i < 0 ? saved.length : i;
+		};
+		// Sorting keeps ties in place, so the rest stay A to Z as the list comes.
+		const shown = mine.slice().sort( ( x, y ) => at( x ) - at( y ) );
+		if ( ! shown.length ) {
+			return h( 'p', { className: 'components-base-control__help' }, __( 'No products to order yet.', 'invoiceninja' ) );
+		}
+		// Saving the whole list keeps the others where they are; products of other categories keep their places too.
+		const move = ( i, by ) => {
+			const ids = shown.map( ( p ) => p.id );
+			ids.splice( i + by, 0, ids.splice( i, 1 )[ 0 ] );
+			onChange( ids.concat( saved.filter( ( id ) => ! ids.includes( id ) ) ) );
+		};
+		return h( 'div', { role: 'group', 'aria-label': __( 'Product order', 'invoiceninja' ), style: { display: 'grid', gap: '4px', marginBottom: '16px' } },
+			h( 'p', { className: 'components-base-control__help', style: { margin: '0 0 4px' } }, __( 'Products show in this order, also within each category. New products go at the end.', 'invoiceninja' ) ),
+			shown.map( ( p, i ) => h( 'div', { key: p.id, style: { display: 'flex', alignItems: 'center', gap: '4px' } },
+				h( 'span', { style: { flex: '1 1 auto', overflowWrap: 'anywhere' } }, p.title ),
+				/* translators: %s: product name */
+				h( Button, { size: 'small', icon: 'arrow-up-alt2', label: sprintf( __( 'Move %s up', 'invoiceninja' ), p.title ), disabled: i === 0, onClick: () => move( i, -1 ) } ),
+				/* translators: %s: product name */
+				h( Button, { size: 'small', icon: 'arrow-down-alt2', label: sprintf( __( 'Move %s down', 'invoiceninja' ), p.title ), disabled: i === shown.length - 1, onClick: () => move( i, 1 ) } ) ) ) );
+	}
+
 	// The buttons under a product: named after what they do on this site.
 	const buyToggle = ( checked, onChange ) => h( ToggleControl, {
 		key: 'showButton',
@@ -136,7 +172,9 @@
 					{ value: 'title', label: __( 'Name, A to Z', 'invoiceninja' ) },
 					{ value: 'price', label: __( 'Price, low to high', 'invoiceninja' ) },
 					{ value: 'date', label: __( 'Newest', 'invoiceninja' ) },
+					{ value: 'custom', label: __( 'Your own order', 'invoiceninja' ) },
 				], onChange: ( v ) => set( { orderBy: v } ), __nextHasNoMarginBottom: true } ),
+				a.orderBy === 'custom' ? h( ProductOrder, { value: a.productOrder, categories: a.categories, onChange: ( v ) => set( { productOrder: v } ) } ) : null,
 				h( SelectControl, { label: __( 'Sold-out products', 'invoiceninja' ), value: a.soldOut, options: [
 					{ value: 'show', label: __( 'Show with a Sold out badge', 'invoiceninja' ) },
 					{ value: 'hide', label: __( 'Hide', 'invoiceninja' ) },
@@ -144,6 +182,7 @@
 			h( PanelBody, { key: 'show', title: __( 'Show', 'invoiceninja' ) },
 				[ [ 'showImage', __( 'Image', 'invoiceninja' ) ], [ 'showPrice', __( 'Price', 'invoiceninja' ) ], [ 'showStock', __( 'Stock left (when low)', 'invoiceninja' ) ], [ 'showExcerpt', __( 'Short description', 'invoiceninja' ) ] ]
 					.map( ( [ key, label ] ) => h( ToggleControl, { key, label, checked: !! a[ key ], onChange: ( v ) => set( { [ key ]: v } ), __nextHasNoMarginBottom: true } ) ),
+				h( ToggleControl, { key: 'learnMore', label: __( '“Learn more” link', 'invoiceninja' ), help: __( 'Opens the product’s photo and whole description in a popup, without leaving the shop.', 'invoiceninja' ), checked: !! a.learnMore, onChange: ( v ) => set( { learnMore: v } ), __nextHasNoMarginBottom: true } ),
 				buyToggle( !! a.showButton, ( v ) => set( { showButton: v } ) ),
 				quoteToggle( a.showQuote !== false, ( v ) => set( { showQuote: v } ) ),
 				h( DescriptorPicker, { value: a.descriptor, onChange: ( v ) => set( { descriptor: v } ) } ) ),

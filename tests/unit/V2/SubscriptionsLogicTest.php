@@ -197,6 +197,42 @@ class SubscriptionsLogicTest extends TestCase
         $this->assertStringNotContainsString( 'Not included', $digits );
     }
 
+    public function testPerkLinesCanBeSectionsAndHaveNotes()
+    {
+        $this->assertSame( [ true, 'Community', '', 'hcommunity' ], Blocks::perk( '## Community' ) );
+        $this->assertSame( [ false, 'Cloud workspace', 'For files | passwords', 'pcloud workspace' ], Blocks::perk( 'Cloud workspace | For files | passwords' ) );
+        $this->assertSame( [ false, 'Forum', '', 'pforum' ], Blocks::perk( 'Forum' ) );
+        $this->assertSame( [ false, '#1 rated support', '', 'p#1 rated support' ], Blocks::perk( '#1 rated support' ), 'a heading needs a space after the #' );
+
+        $tiers = Blocks::comparison( [
+            [ 'featured' => false, 'base' => [ 'Free', [ '# Community', 'Forum', '# Support', 'Email' ] ], 'alt' => null ],
+            [ 'featured' => false, 'base' => [ 'Pro', [ '# Community', 'Forum', 'Live events', '# Support', 'Email', 'Calls' ] ], 'alt' => null ],
+        ] );
+        preg_match_all( '#<th scope="(?:row|rowgroup)"[^>]*>(.*?)</th>#', $tiers, $tiered );
+        $this->assertSame( [ 'Community', 'Forum', 'Live events', 'Support', 'Email', 'Calls' ], $tiered[1], 'a perk only a bigger plan has stays in its own section' );
+
+        $html = Blocks::comparison( [
+            [ 'featured' => false, 'base' => [ 'Free', [ '# Community', 'Forum' ] ], 'alt' => null ],
+            [ 'featured' => false, 'base' => [ 'Pro', [ '# Community', 'forum | Ask anything', '# Support', 'Calls' ] ], 'alt' => null ],
+        ] );
+        preg_match_all( '#<th scope="(row|rowgroup)"[^>]*>(.*?)</th>#', $html, $rows );
+        $this->assertSame( [ 'Community', 'Forum<span class="invoiceninja-compare__note">Ask anything</span>', 'Support', 'Calls' ], $rows[2], 'a section heads its own row group, and a note from any plan shows under its perk' );
+        $this->assertStringContainsString( '</tbody><tbody><tr class="invoiceninja-compare__section"><th scope="rowgroup" colspan="3">Support', $html );
+        preg_match( '#>Calls<.*?</tr>#', $html, $calls );
+        $this->assertSame( 1, substr_count( $calls[0], 'Not included' ), 'a section heading is not a perk' );
+    }
+
+    public function testThePlansCanBeTheTableItself()
+    {
+        $html = Blocks::comparison( [
+            [ 'featured' => true, 'base' => [ 'Pro', [ 'Forum' ], '<b>Pro $10</b>', '<a>Subscribe</a>' ], 'alt' => [ 'Pro', [ 'Forum' ], '<b>Pro $100</b>', '<a>Subscribe yearly</a>' ] ],
+        ], true );
+        $this->assertStringContainsString( 'invoiceninja-pricing__compare is-plans', $html );
+        $this->assertStringContainsString( '<th scope="col" class="is-featured" abbr="Pro"><div data-period="base"><b>Pro $10</b></div><div data-period="alt" hidden><b>Pro $100</b></div></th>', $html, 'each period heads the column, toggled' );
+        $this->assertStringContainsString( '<tfoot><tr><td></td><td class="is-featured"><div data-period="base"><a>Subscribe</a></div>', $html, 'the buttons are the last row' );
+        $this->assertStringContainsString( '<tbody></tbody>', Blocks::comparison( [ [ 'featured' => false, 'base' => [ 'A', [], 'A', 'B' ], 'alt' => null ] ], true ), 'plans with no perks still make a table' );
+    }
+
     public function testAccountRowsMapStatusesAndLinks()
     {
         $subs      = [ 'S1' => [ 'name' => 'Pro', 'allow_plan_changes' => true, 'allow_cancellation' => false ] ];

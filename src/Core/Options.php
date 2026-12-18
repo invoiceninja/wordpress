@@ -69,6 +69,8 @@ final class Options {
 			'description' => true,
 			'button'      => true,
 			'quote'       => true,
+			// The price and buttons after the description, not before it.
+			'below'       => false,
 		),
 		'email'                    => array(
 			'sender_name' => '',

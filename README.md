@@ -104,9 +104,12 @@ All the blocks are in the **Invoice Ninja** category of the block inserter. They
 **Categories** are your Invoice Ninja product tags. In the Products block's settings you can:
 - show only some of them, in the order you choose. Add the block to another page with other categories to have a second shop; they share one cart;
 - group products by category: everything on one page, with a heading for each;
+- put products in your own order (**Order by → Your own order**), which also applies within each category;
 - let shoppers filter by them.
 
-Write a description for each category under **Products → Categories**. In a shortcode, use their slugs: `[invoiceninja_products categories="mugs,shirts" group_by_category="true"]`.
+Write a description for each category under **Products → Categories**. In a shortcode, use their slugs: `[invoiceninja_products categories="mugs,shirts" group_by_category="true"]`. For your own order, list product ids: `[invoiceninja_products order_by="custom" product_order="P2,P1"]`.
+
+Turn on **"Learn more" link** in the block's **Show** settings to open a product's photo and whole description in a popup, without leaving the shop.
 
 <p align="center"><img src="docs/images/editor.png" alt="The Products block in the editor" width="900"></p>
 
@@ -119,7 +122,7 @@ Write a description for each category under **Products → Categories**. In a sh
 | **Online ordering** | **Cart** (several products, then checkout), **Buy Now** (one product, straight to checkout), or **Off** (prices only) |
 | **Who can order** | Guests, who confirm their email with a code, or require customers to log in |
 | **Display** | **Blocks**, the new store, or **Legacy 1.x**, which keeps a 1.x site looking exactly as before |
-| **Product pages** | What a product's own page shows: photos, price, stock, description and buttons |
+| **Product pages** | What a product's own page shows: photos, price, stock, description and buttons, and whether the price and buttons go above or below the description |
 | **Request quote button** | Choose the page with your Quote Request Form, and products get a button that opens it with that product already chosen |
 | **Store pages** | Create or check the Shop, Checkout and Order Status pages |
 | **Unpaid orders** | Optionally cancel invoices that stay unpaid for N days. Off by default; anything with a payment is never touched |
@@ -257,7 +260,7 @@ Turn on **Subscriptions** to sell the subscriptions you set up in Invoice Ninja.
 
 <p align="center"><img src="docs/images/pricing-table.png" alt="A pricing table with a monthly and yearly toggle" width="900"></p>
 
-- **Pricing Table:** your plans side by side, with a monthly/yearly switch when you pair plans.
+- **Pricing Table:** your plans side by side, with a monthly/yearly switch when you pair plans. Show what each plan includes in its card, in a comparison table below the plans, or in one table with the plans across the top. In **What's included**, a line starting with `# ` (a # and a space) is a section heading, and `Perk | note` adds a smaller line under the perk.
 - **Subscribe Button:** a single plan anywhere.
 - **Hide plans you don't sell here:** in **Settings → Subscriptions**, **Hide from this site** leaves a plan out of the blocks and the block editor. It stays in Invoice Ninja, and customers who have it still see it in their account.
 - **Buying:**

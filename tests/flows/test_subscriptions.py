@@ -165,6 +165,19 @@ def pricing_table_and_subscribe_button_render():
     check(rows[2][1].count('Not included') == 1 and rows[2][1].count('>Included<') == 1, 'a check or a cross for each plan', rows)
     check('<th scope="col">Starter</th>' in html and '<th scope="col">Pro</th>' in html, 'plans head the columns', html[:6000])
     wp('post', 'delete', pid6, '--force')
+
+    grid = json.dumps({'ids': 'SUBT,SUBM', 'yearly': 'SUBM:SUBY', 'highlight': 'SUBM', 'perksLayout': 'plans', 'planDetails': {
+        'SUBT': {'perks': '# Studio\nStudio access | Open every day'},
+        'SUBM': {'name': 'Pro', 'description': 'For regulars.', 'perks': '# Studio\nStudio access\n# Extras\nFirst pick of every kiln'}}})
+    plans, pid7 = page('<!-- wp:invoiceninja/pricing-table %s /-->' % grid)
+    _, _, html = Browser().get(plans)
+    check('is-plans' in html and 'invoiceninja-pricing__plans' not in html, 'the plans themselves are the table: no cards', html[:6000])
+    check('<th scope="rowgroup" colspan="3">Studio</th>' in html and '<th scope="rowgroup" colspan="3">Extras</th>' in html, 'with a row for each section', html[:6000])
+    check('Studio access<span class="invoiceninja-compare__note">Open every day</span>' in html, 'and a note under a perk')
+    for text in ('data-invoiceninja-toggle', 'Most popular', 'For regulars.', 'Save', '14-day free trial'):
+        check(text in html, 'each column is headed by its plan: %r' % text, html[:6000])
+    check(re.search(r'<tfoot>.*s=SUBM.*s=SUBY.*</tfoot>', html, re.S), 'the Subscribe buttons are the last row, for both periods', html[-4000:])
+    wp('post', 'delete', pid7, '--force')
     wp_eval("update_option('in_mock_subscription_fields', array('SUBY' => array('price' => 105)));")
     b.api('POST', '/admin/subscriptions/sync')
     _, _, html = Browser().get(texts)

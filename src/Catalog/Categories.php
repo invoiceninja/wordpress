@@ -301,9 +301,10 @@ final class Categories {
 	 * block saves, so renaming a category doesn't lose it) or slugs (easier in a shortcode).
 	 *
 	 * @param mixed $value Value.
+	 * @param int   $max   How many to keep.
 	 * @return list<string>
 	 */
-	public static function refs( mixed $value ): array {
+	public static function refs( mixed $value, int $max = 100 ): array {
 		$out = array();
 		foreach ( is_array( $value ) ? $value : ( is_scalar( $value ) ? explode( ',', (string) $value ) : array() ) as $ref ) {
 			$ref = is_scalar( $ref ) ? trim( (string) $ref ) : '';
@@ -311,7 +312,7 @@ final class Categories {
 				$out[] = $ref;
 			}
 		}
-		return array_slice( $out, 0, 100 );
+		return array_slice( $out, 0, $max );
 	}
 
 	/**

@@ -41,7 +41,8 @@
 			"type": "string",
 			"enum": [
 				"cards",
-				"table"
+				"table",
+				"plans"
 			],
 			"default": "cards"
 		},

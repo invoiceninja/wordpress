@@ -106,9 +106,10 @@
 						} ),
 						h( TextareaControl, {
 							label: __( 'What’s included', 'invoiceninja' ),
-							help: a.perksLayout === 'table'
-							? __( 'One per line. In the comparison table, a perk written the same way on several plans shares one row. Only promise what the plan really includes.', 'invoiceninja' )
-							: __( 'One per line, shown with a check mark. Only promise what the plan really includes.', 'invoiceninja' ),
+							help: ( a.perksLayout === 'table' || a.perksLayout === 'plans'
+								? __( 'One per line. In the table, a perk written the same way on several plans shares one row.', 'invoiceninja' )
+								: __( 'One per line, shown with a check mark.', 'invoiceninja' ) )
+								+ ' ' + __( 'Start a line with “# ” for a section heading, e.g. “# Support”, and add a note under a perk after a |, e.g. “Cloud workspace | For files and passwords”. Only promise what the plan really includes.', 'invoiceninja' ),
 							value: d.perks || '',
 							rows: 4,
 							onChange: ( v ) => change( 'perks', v ),
@@ -126,11 +127,12 @@
 				h( TextControl, { label: __( 'Button text', 'invoiceninja' ), value: a.buttonLabel, placeholder: __( 'Subscribe', 'invoiceninja' ), onChange: ( v ) => set( { buttonLabel: v } ), __nextHasNoMarginBottom: true } ),
 				h( SelectControl, {
 					label: __( 'Show what’s included', 'invoiceninja' ),
-					help: __( 'A comparison table lists every perk once, with a check or a cross for each plan.', 'invoiceninja' ),
+					help: __( 'A table lists every perk once, with a check or a cross for each plan. With the plans across the top, the plans themselves are the table: easy to compare, and it scrolls sideways on a phone.', 'invoiceninja' ),
 					value: a.perksLayout || 'cards',
 					options: [
 						{ value: 'cards', label: __( 'In each plan', 'invoiceninja' ) },
 						{ value: 'table', label: __( 'In a comparison table below the plans', 'invoiceninja' ) },
+						{ value: 'plans', label: __( 'In one table, with the plans across the top', 'invoiceninja' ) },
 					],
 					onChange: ( v ) => set( { perksLayout: v } ),
 					__nextHasNoMarginBottom: true,

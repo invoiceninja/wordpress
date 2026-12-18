@@ -93,6 +93,10 @@
 ul.invoiceninja-plan__perks { padding-block-start: 0.75rem; border-block-start: 1px solid var(--invoiceninja-border); }
 .invoiceninja-plan__perks li { display: flex; gap: 0.5rem; align-items: baseline; }
 .invoiceninja-plan__check { flex: none; align-self: center; }
+/* "# Name" in What's included: a small heading between perks, and "Perk | note": a line under the perk. */
+.invoiceninja-plan__perks .invoiceninja-plan__section { display: block; margin-block-start: 0.4rem; font-size: 0.8em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--invoiceninja-muted); }
+.invoiceninja-plan__note,
+.invoiceninja-compare__note { display: block; font-size: 0.85em; color: var(--invoiceninja-muted); }
 .invoiceninja-plan__action { margin: auto 0 0; padding-block-start: 0.75rem; }
 .invoiceninja-plan__action .wp-element-button { display: block; text-align: center; }
 
@@ -116,6 +120,23 @@ ul.invoiceninja-plan__perks { padding-block-start: 0.75rem; border-block-start: 
 .invoiceninja-pricing__compare .is-featured { background: var(--invoiceninja-surface); }
 .invoiceninja-pricing__compare [hidden] { display: none; }
 .invoiceninja-compare__mark { display: inline-block; vertical-align: middle; }
+.invoiceninja-pricing__compare .invoiceninja-compare__section th { padding-block: 0.9rem 0.5rem; font-size: 0.8em; font-weight: 700; letter-spacing: 0.06em; text-align: start; text-transform: uppercase; color: var(--invoiceninja-muted); }
+
+/* The plans themselves as a table: each column headed by a plan, the buttons in the last row. */
+.invoiceninja-pricing.is-table .invoiceninja-pricing__compare { margin-block-start: 0; border: 1px solid var(--invoiceninja-border); border-radius: var(--invoiceninja-radius); }
+.invoiceninja-pricing.is-table .invoiceninja-pricing__toggle + .invoiceninja-pricing__compare { margin-block-start: var(--invoiceninja-gap); }
+.is-plans thead th { padding: 1.25rem 0.5rem; font-weight: normal; vertical-align: top; }
+.is-plans thead th > *,
+.is-plans thead th > div > * { display: block; margin: 0 auto 0.35rem; }
+.is-plans .invoiceninja-plan__name { font-weight: 700; font-size: 1.1em; }
+.is-plans .invoiceninja-plan__badge { display: inline-block; inline-size: max-content; }
+.is-plans .invoiceninja-plan__price { justify-content: center; }
+.is-plans .invoiceninja-plan__price .invoiceninja-price { font-size: 1.5em; }
+.is-plans .invoiceninja-plan__description { font-size: 0.9em; }
+.is-plans thead th.is-featured { box-shadow: inset 0 3px 0 currentColor; }
+.is-plans tfoot td { padding: 1rem 0.5rem; border-block-end: 0; }
+.is-plans tfoot .wp-element-button { display: inline-block; padding-inline: 1em; text-align: center; }
+.is-plans tbody th[scope="row"] { inline-size: 32%; min-inline-size: 8rem; }
 .invoiceninja-compare__mark.is-no { color: var(--invoiceninja-muted); }
 
 .invoiceninja-subscribe-block { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }

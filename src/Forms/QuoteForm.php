@@ -155,7 +155,7 @@ final class QuoteForm {
 					if ( null !== $info ) {
 						$options[ $product_id ] = (string) $info['title'];
 						if ( $details ) {
-							[ $button, $dialog ] = $this->productDetails( (int) $info['post_id'], (string) $info['title'], $id . '-about-' . count( $options ), $icon );
+							[ $button, $dialog ] = $this->plugin->store->details( (int) $info['post_id'], (string) $info['title'], $id . '-about-' . count( $options ), $icon );
 							$more[ $product_id ] = $button;
 							$dialogs            .= $dialog;
 						}
@@ -298,40 +298,6 @@ final class QuoteForm {
 		return '<p class="invoiceninja-field invoiceninja-field--question" data-field="' . esc_attr( $name ) . '"><label for="' . esc_attr( $id ) . '">' . esc_html( $question['label'] )
 			. ( $question['required'] ? '' : ' <span class="invoiceninja-muted">' . esc_html__( '(optional)', 'invoiceninja' ) . '</span>' ) . '</label>'
 			. $control . '<span class="invoiceninja-field__error" id="' . esc_attr( $id . '-error' ) . '" hidden></span></p>';
-	}
-
-	/**
-	 * A product's "Learn more" button and the dialog it opens (forms.js), or two empty strings
-	 * when there is nothing to show beyond the name.
-	 *
-	 * @param int    $post_id Product post.
-	 * @param string $title   Product name.
-	 * @param string $id      Dialog id.
-	 * @param bool   $icon    A small "i" button instead of the words.
-	 * @return array{0: string, 1: string}
-	 */
-	private function productDetails( int $post_id, string $title, string $id, bool $icon ): array {
-		$text  = trim( wp_kses_post( strip_shortcodes( (string) get_post_field( 'post_content', $post_id ) ) ) );
-		$image = (string) get_the_post_thumbnail(
-			$post_id,
-			'medium_large',
-			array(
-				'class'   => 'invoiceninja-about__image',
-				'loading' => 'lazy',
-				'alt'     => '',
-			)
-		);
-		if ( '' === $text && '' === $image ) {
-			return array( '', '' );
-		}
-		return array(
-			'<button type="button" class="' . ( $icon ? 'invoiceninja-about__icon' : 'invoiceninja-linkbutton invoiceninja-about__open' ) . '" aria-haspopup="dialog" data-about="' . esc_attr( $id ) . '">'
-				. ( $icon ? '<span class="invoiceninja-about__i" aria-hidden="true">i</span><span class="invoiceninja-sr">' . esc_html__( 'Learn more', 'invoiceninja' ) . '</span>' : esc_html__( 'Learn more', 'invoiceninja' ) ) . '<span class="invoiceninja-sr"> ' . esc_html( $title ) . '</span></button>',
-			'<dialog class="invoiceninja-about" id="' . esc_attr( $id ) . '" aria-labelledby="' . esc_attr( $id . '-title' ) . '">'
-				. '<h3 class="invoiceninja-about__title" tabindex="-1" autofocus id="' . esc_attr( $id . '-title' ) . '">' . esc_html( $title ) . '</h3>'
-				. $image . '<div class="invoiceninja-about__text">' . wpautop( $text ) . '</div>'
-				. '<p class="invoiceninja-actions"><button type="button" class="wp-element-button" data-about-close>' . esc_html__( 'Close', 'invoiceninja' ) . '</button></p></dialog>',
-		);
 	}
 
 	/**

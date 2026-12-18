@@ -623,7 +623,8 @@ final class Store {
 	}
 
 	/**
-	 * In blocks display, a product's own page shows its price, stock and Add to cart.
+	 * In blocks display, a product's own page shows its price, stock and Add to cart, before
+	 * the description or, as Settings > Store chooses, after it.
 	 *
 	 * @param string $content Content.
 	 */
@@ -639,7 +640,7 @@ final class Store {
 		}
 		$content = $this->shows( 'description' ) ? $content : '';
 		$id      = (string) get_post_meta( (int) get_the_ID(), 'product_id', true );
-		return $this->product(
+		$product = $this->product(
 			array(
 				'productId'  => $id,
 				'showPrice'  => $this->shows( 'price' ),
@@ -647,7 +648,8 @@ final class Store {
 				'showButton' => $this->shows( 'button' ),
 				'showQuote'  => $this->shows( 'quote' ),
 			)
-		) . $content;
+		);
+		return (bool) $this->plugin->options->setting( 'product_page.below' ) ? $content . $product : $product . $content;
 	}
 
 	/**
@@ -707,17 +709,19 @@ final class Store {
 	 * args (?category=, ?sort=), so they work without JavaScript and pages cache like any
 	 * other URL with a query.
 	 *
-	 * @param array<string, mixed> $a Attributes: columns, perPage, orderBy, showImage, showPrice, showStock, showExcerpt, showButton, showQuote, soldOut, showFilter, showSort, descriptor, categories (tag ids or slugs, in order), groupByCategory.
+	 * @param array<string, mixed> $a Attributes: columns, perPage, orderBy (title, price, date or custom), productOrder (product ids, for custom), showImage, showPrice, showStock, showExcerpt, learnMore, showButton, showQuote, soldOut, showFilter, showSort, descriptor, categories (tag ids or slugs, in order), groupByCategory.
 	 */
 	public function products( array $a ): string {
 		$a     = $a + array(
 			'columns'         => 3,
 			'perPage'         => 12,
 			'orderBy'         => 'title',
+			'productOrder'    => array(),
 			'showImage'       => true,
 			'showPrice'       => true,
 			'showStock'       => true,
 			'showExcerpt'     => false,
+			'learnMore'       => false,
 			'showButton'      => true,
 			'showQuote'       => true,
 			'soldOut'         => 'show',
@@ -777,24 +781,35 @@ final class Store {
 		}
 		if ( $only && ! $shown ) {
 			$args['post__in'] = array( 0 ); // None of the chosen categories has products (any more): never the whole catalog instead.
+		} elseif ( '' === $sort && 'custom' === (string) $a['orderBy'] ) {
+			$args = $this->customOrder( $args, Categories::refs( $a['productOrder'], self::GROUPED_MAX ) );
 		}
 		$query = new \WP_Query( $args );
 		$this->enqueue();
 		$items  = '';
 		$groups = array();
+		$item   = function ( \WP_Post $post ) use ( $a ): string {
+			$card = $this->card( $post, $a );
+			return '' === $card ? '' : '<li class="invoiceninja-products__item">' . $card . '</li>';
+		};
 		foreach ( $query->posts as $post ) {
-			$card = $post instanceof \WP_Post ? $this->card( $post, $a ) : '';
-			if ( '' === $card ) {
+			if ( ! $post instanceof \WP_Post ) {
 				continue;
 			}
-			$card   = '<li class="invoiceninja-products__item">' . $card . '</li>';
-			$items .= $card;
-			if ( $grouped ) {
-				$terms = get_the_terms( $post, Categories::TAXONOMY );
-				$slugs = array_intersect( is_array( $terms ) ? wp_list_pluck( $terms, 'slug' ) : array(), array_map( 'strval', array_keys( $shown ) ) );
-				foreach ( $slugs ? $slugs : array( '' ) as $slug ) {
-					$groups[ $slug ] = ( $groups[ $slug ] ?? '' ) . $card;
+			if ( ! $grouped ) {
+				$items .= $item( $post );
+				continue;
+			}
+			$terms = get_the_terms( $post, Categories::TAXONOMY );
+			$slugs = array_intersect( is_array( $terms ) ? wp_list_pluck( $terms, 'slug' ) : array(), array_map( 'strval', array_keys( $shown ) ) );
+			// A card for each category it's in, so each one's Learn more popup has its own id.
+			foreach ( $slugs ? $slugs : array( '' ) as $slug ) {
+				$card = $item( $post );
+				if ( '' === $card ) {
+					break;
 				}
+				$items          .= $card;
+				$groups[ $slug ] = ( $groups[ $slug ] ?? '' ) . $card;
 			}
 		}
 		$toolbar = $this->toolbar( array_map( static fn( array $row ): string => $row['name'], $categories ), $category, (bool) $a['showSort'], $sort );
@@ -833,6 +848,41 @@ final class Store {
 			) . '</nav>';
 		}
 		return $html . '</div>';
+	}
+
+	/**
+	 * A block's own product order: the products it lists first, in that order, then the rest
+	 * by name. WP_Query can't sort by a meta value's place in a list, so this finds the
+	 * products first and pages through them in that order.
+	 *
+	 * @param array<string, mixed> $args  The shop's query.
+	 * @param list<string>         $order Invoice Ninja product ids, in order.
+	 * @return array<string, mixed>
+	 */
+	private function customOrder( array $args, array $order ): array {
+		$all = get_posts(
+			array(
+				'fields'         => 'ids',
+				'posts_per_page' => self::GROUPED_MAX,
+				'paged'          => 1,
+				'orderby'        => 'title',
+				'order'          => 'ASC',
+				'no_found_rows'  => true,
+			) + $args
+		);
+		update_meta_cache( 'post', array_map( static fn( $post ): int => $post instanceof \WP_Post ? $post->ID : (int) $post, $all ) );
+		$at    = array_flip( $order );
+		$place = array();
+		foreach ( $all as $i => $post ) {
+			$post_id           = $post instanceof \WP_Post ? $post->ID : (int) $post;
+			$product           = (string) get_post_meta( $post_id, 'product_id', true );
+			$place[ $post_id ] = array( $at[ $product ] ?? count( $at ), $i );
+		}
+		uasort( $place, static fn( array $x, array $y ): int => $x <=> $y );
+		$args['post__in'] = $place ? array_keys( $place ) : array( 0 );
+		$args['orderby']  = 'post__in';
+		unset( $args['order'], $args['meta_key'] );
+		return $args;
 	}
 
 	/**
@@ -1001,6 +1051,11 @@ final class Store {
 		if ( $a['showExcerpt'] ) {
 			$html .= '<p class="invoiceninja-card__excerpt">' . esc_html( wp_trim_words( $info['notes'], 20 ) ) . '</p>';
 		}
+		if ( $a['learnMore'] ) {
+			// The photo and the whole description in a popup, without leaving the shop.
+			[ $button, $dialog ] = $this->details( $post->ID, $title, wp_unique_id( 'invoiceninja-about-' ), false );
+			$html               .= '' !== $button ? '<p class="invoiceninja-card__more">' . $button . '</p>' . $dialog : '';
+		}
 		if ( $a['showButton'] ) {
 			$html .= $this->button( $id, $info, false );
 		}
@@ -1008,6 +1063,43 @@ final class Store {
 			$html .= $this->quoteButton( $id, $info, (bool) $a['showButton'] );
 		}
 		return '<article class="invoiceninja-card">' . $html . '</article>';
+	}
+
+	/**
+	 * A product's "Learn more" button and the popup it opens (store.js), in the quote form and
+	 * on shop cards: its first photo and whole description. Two empty strings when there is
+	 * nothing to show beyond the name.
+	 *
+	 * @param int    $post_id Product post.
+	 * @param string $title   Product name.
+	 * @param string $id      Dialog id.
+	 * @param bool   $icon    A small "i" button instead of the words.
+	 * @return array{0: string, 1: string}
+	 */
+	public function details( int $post_id, string $title, string $id, bool $icon ): array {
+		$text   = trim( wp_kses_post( strip_shortcodes( (string) get_post_field( 'post_content', $post_id ) ) ) );
+		$photos = $this->photos( $post_id, true );
+		$image  = $photos ? (string) wp_get_attachment_image(
+			$photos[0],
+			'medium_large',
+			false,
+			array(
+				'class'   => 'invoiceninja-about__image',
+				'loading' => 'lazy',
+				'alt'     => '',
+			)
+		) : '';
+		if ( '' === $text && '' === $image ) {
+			return array( '', '' );
+		}
+		return array(
+			'<button type="button" class="' . ( $icon ? 'invoiceninja-about__icon' : 'invoiceninja-linkbutton invoiceninja-about__open' ) . '" aria-haspopup="dialog" data-about="' . esc_attr( $id ) . '">'
+				. ( $icon ? '<span class="invoiceninja-about__i" aria-hidden="true">i</span><span class="invoiceninja-sr">' . esc_html__( 'Learn more', 'invoiceninja' ) . '</span>' : esc_html__( 'Learn more', 'invoiceninja' ) ) . '<span class="invoiceninja-sr"> ' . esc_html( $title ) . '</span></button>',
+			'<dialog class="invoiceninja-about" id="' . esc_attr( $id ) . '" aria-labelledby="' . esc_attr( $id . '-title' ) . '">'
+				. '<h3 class="invoiceninja-about__title" tabindex="-1" autofocus id="' . esc_attr( $id . '-title' ) . '">' . esc_html( $title ) . '</h3>'
+				. $image . '<div class="invoiceninja-about__text">' . wpautop( $text ) . '</div>'
+				. '<p class="invoiceninja-actions"><button type="button" class="wp-element-button" data-about-close>' . esc_html__( 'Close', 'invoiceninja' ) . '</button></p></dialog>',
+		);
 	}
 
 	/**

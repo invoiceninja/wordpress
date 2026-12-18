@@ -1795,6 +1795,28 @@ def shops_by_category_request_quote_and_product_page_parts():
         check(groups(html) == ['Good tools'], 'the filter still works', groups(html))
         check('<p>Built to <b>last</b>.</p>' in shop_html({}, 'category=hand-tools'), 'and shows the description without groups too')
 
+        # The block's own order
+        mine = {'orderBy': 'custom', 'productOrder': ['P1', 'P3']}
+        check(titles(shop_html(mine)) == ['Widget', 'Extra 3', 'Extra 4', 'Gadget'], 'the products chosen first, in that order, then the rest by name', titles(shop_html(mine)))
+        check(titles(shop_html(dict(mine, perPage=2), 'paged=2')) == ['Extra 4', 'Gadget'], 'and pages follow it', titles(shop_html(dict(mine, perPage=2), 'paged=2')))
+        html = shop_html({'orderBy': 'custom', 'productOrder': ['P1', 'P2'], 'groupByCategory': True})
+        check(titles(html) == ['Widget', 'Widget', 'Gadget', 'Extra 3', 'Extra 4'], 'also within each category', titles(html))
+        check(titles(shop_html(mine, 'sort=price-asc')) == titles(shop_html({}, 'sort=price-asc')), "a shopper's sort still wins")
+        check(titles(shop_html({'orderBy': 'custom', 'categories': ['T3', 'gifts'], 'productOrder': ['P1']})) == ['Widget', 'Extra 3'], 'with chosen categories too')
+        out = wp_eval("echo do_shortcode('[invoiceninja_products order_by=\"custom\" product_order=\"P2,P1\"]');")
+        check(titles(out)[:2] == ['Gadget', 'Widget'], 'the shortcode takes it too', titles(out))
+        _, rows = b.api('GET', '/admin/products')
+        check({r['id']: r['categories'] for r in rows}.get('P2') == ['T1', 'hand-tools'], 'the editor knows each product\'s categories', rows)
+
+        # Learn more popups on the cards
+        check('data-about' not in shop_html({}), 'no Learn more by default')
+        for attributes in ({'learnMore': True}, {'learnMore': True, 'groupByCategory': True}):
+            html = shop_html(attributes)
+            buttons = re.findall(r'data-about="([^"]+)"', html)
+            dialogs = re.findall(r'<dialog class="invoiceninja-about" id="([^"]+)"', html)
+            check(buttons and buttons == dialogs and len(set(buttons)) == len(buttons), 'a Learn more button and its own popup on each card', (attributes, buttons, dialogs))
+        check('Widget description' in html.split('<dialog', 1)[-1], 'with the whole description', html[:4000])
+
         # Request quote
         check('invoiceninja-ask' not in shop_html({}), 'no Request quote button until a page is chosen')
         b.api('POST', '/settings', {'pages': {'quote': int(quote)}, 'modules': {'quote_form': True}})
@@ -1826,6 +1848,12 @@ def shops_by_category_request_quote_and_product_page_parts():
         _, _, page = Browser().get(permalink)
         page = page.split('<body', 1)[-1]
         check(all(x in page for x in (price, 'data-invoiceninja-add="P1"', 'Widget description', 'quote_product=P1')), 'everything by default')
+        check(page.index('data-invoiceninja-add="P1"') < page.index('Widget description'), 'the price and buttons above the description')
+        b.api('POST', '/settings', {'product_page': {'below': True}})
+        _, _, page = Browser().get(permalink)
+        page = page.split('<body', 1)[-1]
+        check(page.index('Widget description') < page.index(price) < page.index('data-invoiceninja-add="P1"'), 'or below it')
+        b.api('POST', '/settings', {'product_page': {'below': False}})
         b.api('POST', '/settings', {'product_page': {'price': False, 'description': False, 'button': False, 'image': False}})
         _, _, page = Browser().get(permalink)
         page = page.split('<body', 1)[-1].split('<footer', 1)[0]  # Some themes have columns in their footer.
@@ -1854,7 +1882,7 @@ def shops_by_category_request_quote_and_product_page_parts():
         check('Archived in Invoice Ninja' not in listing, 'and not once it is back')
     finally:
         b.api('POST', '/settings', {'pages': {'quote': 0}, 'modules': {'quote_form': False}, 'store': {'mode': 'cart'},
-                                    'product_page': {k: True for k in ('image', 'price', 'stock', 'description', 'button', 'quote')}})
+                                    'product_page': dict({k: True for k in ('image', 'price', 'stock', 'description', 'button', 'quote')}, below=False)})
         wp('post', 'delete', quote, '--force')
         wp('option', 'delete', 'in_mock_many', check_ok=False)
         wp('option', 'delete', 'in_mock_archived', check_ok=False)

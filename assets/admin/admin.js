@@ -957,6 +957,9 @@
 							[ 'button', s.store.mode === 'buy_now' ? __( '“Buy now” button', 'invoiceninja' ) : __( '“Add to cart” button', 'invoiceninja' ) ], [ 'quote', __( '“Request quote” button', 'invoiceninja' ) ] ]
 							.map( ( [ key, label ] ) => h( 'label', { key, className: 'in-check' },
 								h( 'input', { type: 'checkbox', checked: !! s.product_page[ key ], onChange: ( e ) => set( 'product_page', key, e.target.checked ) } ), h( 'span', null, label ) ) ),
+						h( 'label', { className: 'in-check' + ( s.product_page.description ? '' : ' is-disabled' ) },
+							h( 'input', { type: 'checkbox', checked: !! s.product_page.below, disabled: ! s.product_page.description, onChange: ( e ) => set( 'product_page', 'below', e.target.checked ) } ),
+							h( 'span', null, __( 'Put the price and buttons below the description', 'invoiceninja' ) ) ),
 						h( 'p', { className: 'description' }, __( 'If you’ve changed the product template in the Site Editor, the blocks you put there decide instead.', 'invoiceninja' ) ) ) ),
 					legacy ? null : row( __( 'Request quote button', 'invoiceninja' ), 'in-quote-page', h( QuotePage, { value: s.pages.quote, on: !! s.modules.quote_form, onChange: ( v ) => set( 'pages', 'quote', v ) } ) ) ) ),
 				h( StorePages ),
