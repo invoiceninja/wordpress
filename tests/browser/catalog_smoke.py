@@ -60,6 +60,26 @@ with sync_playwright() as p:
     assert abs(box['y'] + box['height'] / 2 - page.viewport_size['height'] / 2) < 2, box
     page.keyboard.press('Escape')
 
+    # All the photos are in the popup, and a video stops when it closes
+    more.click()
+    thumbs = popup.locator('.invoiceninja-gallery__thumb')
+    main = popup.locator('.invoiceninja-gallery__image')
+    expect(thumbs).to_have_count(2)
+    first = main.get_attribute('src')
+    thumbs.nth(1).click()
+    expect(thumbs.nth(1)).to_have_attribute('aria-pressed', 'true')
+    assert main.get_attribute('src') != first, first
+    assert main.evaluate('e => getComputedStyle(e).objectFit') == 'contain', 'photos are cropped'
+    popup.evaluate('''d => new Promise((done) => {
+        const frame = document.createElement('iframe');
+        frame.addEventListener('load', () => { frame.contentWindow.playing = true; done(); }, {once: true});
+        frame.src = '/wp-includes/images/blank.gif';
+        d.querySelector('.invoiceninja-about__text').append(frame);
+    })''')
+    page.keyboard.press('Escape')
+    expect(popup).to_be_hidden()
+    page.wait_for_function("() => !document.querySelector('dialog iframe').contentWindow.playing")
+
     # A collapsed category: an error opens it, and it counts what is chosen
     page.goto(base + form_path)
     form = page.locator('[data-invoiceninja-quote-form]')

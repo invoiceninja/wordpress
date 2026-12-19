@@ -1699,6 +1699,11 @@
 					dialog.close();
 				}
 			} );
+			// A video doesn't play on once its popup is closed.
+			dialog.addEventListener( 'close', () => {
+				dialog.querySelectorAll( 'iframe' ).forEach( ( frame ) => frame.setAttribute( 'src', frame.getAttribute( 'src' ) ) );
+				dialog.querySelectorAll( 'video' ).forEach( ( video ) => video.pause() );
+			} );
 		} );
 	}
 

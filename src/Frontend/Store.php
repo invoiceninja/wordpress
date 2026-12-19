@@ -1139,7 +1139,7 @@ final class Store {
 
 	/**
 	 * A product's "Learn more" button and the popup it opens (store.js), in the quote form and
-	 * on shop cards: its first photo and whole description. Two empty strings when there is
+	 * on shop cards: its photos and whole description. Two empty strings when there is
 	 * nothing to show beyond the name.
 	 *
 	 * @param int    $post_id Product post.
@@ -1150,8 +1150,9 @@ final class Store {
 	 */
 	public function details( int $post_id, string $title, string $id, bool $icon ): array {
 		$text   = trim( wp_kses_post( strip_shortcodes( (string) get_post_field( 'post_content', $post_id ) ) ) );
-		$photos = $this->photos( $post_id, true );
-		$image  = $photos ? (string) wp_get_attachment_image(
+		$photos = $this->photos( $post_id );
+		$image  = count( $photos ) > 1 ? $this->gallery( $post_id, $title, true ) : '';
+		$image  = 1 === count( $photos ) ? (string) wp_get_attachment_image(
 			$photos[0],
 			'medium_large',
 			false,
@@ -1160,7 +1161,7 @@ final class Store {
 				'loading' => 'lazy',
 				'alt'     => '',
 			)
-		) : '';
+		) : $image;
 		if ( '' === $text && '' === $image ) {
 			return array( '', '' );
 		}
@@ -1169,9 +1170,24 @@ final class Store {
 				. ( $icon ? '<span class="invoiceninja-about__i" aria-hidden="true">i</span><span class="invoiceninja-sr">' . esc_html__( 'Learn more', 'invoiceninja' ) . '</span>' : esc_html__( 'Learn more', 'invoiceninja' ) ) . '<span class="invoiceninja-sr"> ' . esc_html( $title ) . '</span></button>',
 			'<dialog class="invoiceninja-about" id="' . esc_attr( $id ) . '" aria-labelledby="' . esc_attr( $id . '-title' ) . '">'
 				. '<h3 class="invoiceninja-about__title" tabindex="-1" autofocus id="' . esc_attr( $id . '-title' ) . '">' . esc_html( $title ) . '</h3>'
-				. $image . '<div class="invoiceninja-about__text">' . wpautop( $text ) . '</div>'
+				. $image . '<div class="invoiceninja-about__text">' . self::withVideos( $text ) . '</div>'
 				. '<p class="invoiceninja-actions"><button type="button" class="wp-element-button" data-about-close>' . esc_html__( 'Close', 'invoiceninja' ) . '</button></p></dialog>',
 		);
+	}
+
+	/**
+	 * A description in a popup. A video's address on a line of its own becomes a player, as on
+	 * the product's page; it only loads once the popup is open.
+	 *
+	 * @param string $text Description, already safe HTML.
+	 */
+	private static function withVideos( string $text ): string {
+		$embed = $GLOBALS['wp_embed'] ?? null;
+		if ( ! $embed instanceof \WP_Embed || ! preg_match( '#^\s*(<p>)?\s*https?://\S+\s*(</p>)?\s*$#m', $text ) ) {
+			return wpautop( $text );
+		}
+		$html = do_shortcode( wpautop( $embed->autoembed( $text ) ) ); // WordPress plays a video file through its own shortcode.
+		return (string) preg_replace( '#<iframe (?![^>]*\sloading=)#i', '<iframe loading="lazy" ', $html );
 	}
 
 	/**
@@ -1204,7 +1220,12 @@ final class Store {
 			}
 		}
 		$gallery = get_post_meta( $post_id, ProductSync::GALLERY_META, true );
-		foreach ( is_array( $gallery ) ? $gallery : array() as $row ) {
+		$gallery = is_array( $gallery ) ? $gallery : array();
+		if ( ! $first_only ) {
+			// One query for them all rather than a few each: a shop with popups shows every product's photos.
+			_prime_post_caches( array_filter( array_map( 'intval', array_column( $gallery, 'attachment' ) ) ), false, true );
+		}
+		foreach ( $gallery as $row ) {
 			$attachment = is_array( $row ) ? (int) ( $row['attachment'] ?? 0 ) : 0;
 			if ( $attachment > 0 && ! in_array( $attachment, $ids, true ) && 'attachment' === get_post_type( $attachment ) ) {
 				$ids[] = $attachment;
@@ -1369,15 +1390,16 @@ final class Store {
 	 *
 	 * @param int    $post_id Post.
 	 * @param string $title   Product name, for alt text.
+	 * @param bool   $popup   In a popup, which starts closed: nothing loads until it opens.
 	 */
-	private function gallery( int $post_id, string $title ): string {
+	private function gallery( int $post_id, string $title, bool $popup = false ): string {
 		$photos = $this->photos( $post_id );
 		if ( ! $photos ) {
 			return '';
 		}
 		$this->enqueue();
 		$count = count( $photos );
-		$uid   = 'invoiceninja-photo-' . $post_id . '-' . wp_rand( 100, 999 );
+		$uid   = wp_unique_id( 'invoiceninja-photo-' . $post_id . '-' );
 		$alt   = static function ( int $attachment, int $n ) use ( $title, $count ): string {
 			$own = trim( (string) get_post_meta( $attachment, '_wp_attachment_image_alt', true ) );
 			if ( '' !== $own ) {
@@ -1386,7 +1408,7 @@ final class Store {
 			/* translators: 1: product name, 2: photo number, 3: number of photos */
 			return 1 === $count ? $title : sprintf( __( '%1$s, photo %2$d of %3$d', 'invoiceninja' ), $title, $n, $count );
 		};
-		$sizes = '(max-width: 781px) 100vw, 50vw';
+		$sizes = $popup ? '(max-width: 600px) 100vw, 33rem' : '(max-width: 781px) 100vw, 50vw';
 		$html  = '<div class="invoiceninja-gallery" data-invoiceninja-gallery><div class="invoiceninja-gallery__main">'
 			. wp_get_attachment_image(
 				$photos[0],
@@ -1397,8 +1419,8 @@ final class Store {
 					'class'         => 'invoiceninja-gallery__image',
 					'alt'           => $alt( $photos[0], 1 ),
 					'sizes'         => $sizes,
-					'loading'       => false,
-					'fetchpriority' => 'high',
+					'loading'       => $popup ? 'lazy' : false,
+					'fetchpriority' => $popup ? 'auto' : 'high',
 				)
 			) . '</div>';
 		if ( $count > 1 ) {

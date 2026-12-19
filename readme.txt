@@ -100,6 +100,11 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.10.0 =
+* New: the "Learn more" popup shows all of a product's photos, with thumbnails, instead of only the first one.
+* New: a YouTube or Vimeo address on a line of its own in a product's description plays in the "Learn more" popup, as it does on the product's page.
+* Improved: a product with several photos shows the whole of each one, so screenshots are no longer cropped to a square.
+
 = 2.9.0 =
 * New: the Quote Request Form can follow the shop on any page, such as your home page, for its product order and categories (Products → Page with your shop).
 * Improved: text flows around and below the Products block's small images, instead of staying in a narrow column beside them.

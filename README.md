@@ -86,6 +86,8 @@ Don't want every product on your site? In **Products**, choose **Hide from site*
 
 A product you delete or archive in Invoice Ninja comes off your site but stays in **Products** as a draft, marked with the reason, and comes back if you restore it. If you don't want to keep it there, you can move it to the trash.
 
+**Photos and video.** The product's own image in Invoice Ninja shows on the shop card. To add more, such as screenshots, upload them to the product's **Documents** in Invoice Ninja and make them public: they appear as a gallery on the product's page and in the **Learn more** popup (up to 12). For a video, put its YouTube or Vimeo address on a line of its own in the product's description.
+
 <p align="center"><img src="docs/images/product.png" alt="A product page with price, stock and Add to cart" width="900"></p>
 
 ### The store blocks
@@ -109,7 +111,7 @@ All the blocks are in the **Invoice Ninja** category of the block inserter. They
 
 Write a description for each category under **Products → Categories**. In a shortcode, use their slugs: `[invoiceninja_products categories="mugs,shirts" group_by_category="true"]`. For your own order, list product ids: `[invoiceninja_products order_by="custom" product_order="P2,P1"]`.
 
-Turn on **"Learn more" link** in the block's **Show** settings to open a product's photo and whole description in a popup, without leaving the shop. The image, name and short description open it too.
+Turn on **"Learn more" link** in the block's **Show** settings to open a product's photos and whole description in a popup, without leaving the shop. The image, name and short description open it too.
 
 **Images** can be large above the text, or small to the left or right of it (**Show → Image position**). For products without one, show the first letter of the name, your own default image, or no image.
 
@@ -239,7 +241,7 @@ Turn on **Quote Request Form** and add the block to a page.
 - Each field can be required or optional.
 - Add your own questions, such as the number of seats. Answers go in the quote's private notes, and can also fill a quote custom field in Invoice Ninja.
 - With a lot of products, show them as a **compact list**, grouped by category (collapsed if you like) and in the same order as your shop. If your shop is on another page, such as your home page, choose it under **Page with your shop**.
-- **Learn more** buttons can show a product's photo and description in a popup.
+- **Learn more** buttons can show a product's photos and description in a popup.
 - A **Request quote** button on your products can open the form with that product already chosen (**Settings → Store**).
 - Logged-in users get their name, email and phone filled in.
 - These options are in the block's settings. The `[invoiceninja_quote_form]` shortcode takes them as attributes (`product_multiple="true"`), except your own questions.

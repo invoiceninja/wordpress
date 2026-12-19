@@ -1629,16 +1629,19 @@ def browser_store_smoke():
         made = [wp('post', 'create', '--post_type=page', '--post_status=publish', '--post_title=' + slug, '--post_name=' + slug, '--post_content=' + content, '--porcelain') for slug, content in (
             ('smoke-cards', '<!-- wp:invoiceninja/products {"learnMore":true,"showExcerpt":true,"imageLayout":"left"} /-->'),
             ('smoke-form', '<!-- wp:invoiceninja/quote-form {"products":["P1","P2"],"productMultiple":true,"productDetails":true,"requireProduct":true,"productDisplay":"list","productGroups":"closed"} /-->'))]
-        option('in_mock_product_extras', '{"P1":{"tags":[{"id":"T1","name":"Tools"}]},"P2":{"tags":[{"id":"T1","name":"Tools"}]}}')
+        photo = '{"id":"%s","name":"%s.png","type":"png","hash":"h%s","size":900,"is_public":true,"archived_at":0}'
+        option('in_mock_product_extras', '{"P1":{"tags":[{"id":"T1","name":"Tools"}],"documents":[' + ','.join(photo % (d, d, d) for d in ('D1', 'D5')) + ']},"P2":{"tags":[{"id":"T1","name":"Tools"}]}}')
         try:
             sync(b, force=True)
+            run_jobs('invoiceninja_sideload_gallery')
             cmd[-5:] = ['pip install -q playwright==1.48.0 >/dev/null 2>&1 && python /t/catalog_smoke.py "$0" "$1" "$2"', 'http://localhost:8089', '/smoke-cards/', '/smoke-form/']
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
             check(result.returncode == 0 and 'browser smoke ok' in result.stdout, 'popups and collapsed categories work in a real browser', (result.stdout[-1500:], result.stderr[-3000:]))
         finally:
             wp('post', 'delete', *made, '--force')
-            option('in_mock_product_extras', '{"P1":{"tags":[]},"P2":{"tags":[]}}')
+            option('in_mock_product_extras', '{"P1":{"tags":[],"documents":[]},"P2":{"tags":[]}}')
             sync(b, force=True)
+            run_jobs('invoiceninja_sideload_gallery')
             wp('option', 'delete', 'in_mock_product_extras', check_ok=False)
     finally:
         b.api('POST', '/settings', {'store': {'mode': 'cart'}})
@@ -1716,6 +1719,13 @@ def product_tags_photos_filters_and_the_product_page():
         # The product page: photos with thumbnails, the stepper and the total on the button
         out = wp_eval("echo do_shortcode('[invoiceninja_product product_id=\"P1\" show=\"gallery\"]');")
         check(out.count('class="invoiceninja-gallery__thumb"') == 2 and 'aria-pressed="true"' in out and 'loading="lazy"' in out, 'photo thumbnails', out)
+        cards = "echo do_shortcode('[invoiceninja_products learn_more=\"true\"]');"
+        popup = [d for d in re.findall(r'<dialog.*?</dialog>', wp_eval(cards), re.S) if '>Widget</h3>' in d][0]
+        check(popup.count('class="invoiceninja-gallery__thumb"') == 2 and 'loading="lazy"' in re.search(r'<img[^>]*gallery__image[^>]*>', popup).group(0), 'the Learn more popup shows every photo, loaded when it opens', popup)
+        wp_eval("wp_update_post(array('ID' => %s, 'post_content' => \"Widget description\n\nhttps://www.youtube.com/watch?v=abc\n\nMore\"));" % widget)
+        video = wp_eval("add_filter('pre_oembed_result', fn() => '<iframe src=\"https://www.youtube.com/embed/abc\"></iframe>');" + cards)
+        wp_eval("wp_update_post(array('ID' => %s, 'post_content' => 'Widget description'));" % widget)
+        check('<iframe loading="lazy" src="https://www.youtube.com/embed/abc">' in video and '<p>More</p>' in video, 'a video address on its own line becomes a player', video[:4000])
         out = wp_eval("echo do_shortcode('[invoiceninja_product product_id=\"P1\" descriptor=\"custom_value1\"]');")
         check('data-invoiceninja-step="1"' in out and 'aria-label="Increase quantity"' in out and 'data-invoiceninja-total="10"' in out and '$10.00</span></button>' in out,
               'quantity stepper and Add to cart with the price', out)

@@ -134,6 +134,7 @@
 /* Focused on opening, so the dialog starts at its top. */
 .invoiceninja-about__title:focus { outline: none; }
 .invoiceninja-about__image { display: block; box-sizing: border-box; inline-size: 100%; block-size: auto; max-block-size: 20rem; object-fit: contain; }
+.invoiceninja-about__text :is(iframe, video) { display: block; inline-size: 100%; max-inline-size: 100%; block-size: auto; aspect-ratio: 16 / 9; border: 0; }
 .invoiceninja-about__text > :first-child { margin-block-start: 0; }
 .invoiceninja-about__text > :last-child { margin-block-end: 0; }
 .invoiceninja-card__descriptor,
@@ -203,6 +204,9 @@
 	background: var(--invoiceninja-surface);
 }
 .invoiceninja-gallery__main img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+/* Several photos can have different shapes, such as a logo and screenshots: show the whole of each. */
+.invoiceninja-gallery:has(.invoiceninja-gallery__thumbs) .invoiceninja-gallery__main img { object-fit: contain; }
+.invoiceninja-about .invoiceninja-gallery__main { aspect-ratio: 4 / 3; max-block-size: 20rem; }
 .invoiceninja-gallery__thumbs {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
