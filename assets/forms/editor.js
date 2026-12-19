@@ -62,15 +62,16 @@
 			} ) ) );
 	}
 
-	function PagePicker( { label, value, onChange } ) {
+	function PagePicker( { label, help, none, value, onChange } ) {
 		const pages = usePages();
 		if ( ! pages ) {
 			return h( Spinner );
 		}
 		return h( SelectControl, {
 			label,
+			help,
 			value: String( value || 0 ),
-			options: [ { value: '0', label: __( 'None (no checkbox)', 'invoiceninja' ) } ].concat( pages.map( ( p ) => ( { value: String( p.id ), label: ( p.title && p.title.rendered ) || ( '#' + p.id ) } ) ) ),
+			options: [ { value: '0', label: none || __( 'None (no checkbox)', 'invoiceninja' ) } ].concat( pages.map( ( p ) => ( { value: String( p.id ), label: ( p.title && p.title.rendered ) || ( '#' + p.id ) } ) ) ),
 			onChange: ( v ) => onChange( parseInt( v, 10 ) || 0 ),
 			__nextHasNoMarginBottom: true,
 		} );
@@ -150,7 +151,6 @@
 				h( SelectControl, {
 					key: 'sort',
 					label: __( 'Order', 'invoiceninja' ),
-					help: a.productSort === 'shop' ? __( 'Follows the Products block on the shop page chosen in Settings → Store.', 'invoiceninja' ) : undefined,
 					value: a.productSort || 'ticked',
 					options: [
 						{ value: 'ticked', label: __( 'As you tick them below', 'invoiceninja' ) },
@@ -173,6 +173,17 @@
 					onChange: ( v ) => set( { productGroups: v } ),
 					__nextHasNoMarginBottom: true,
 				} ),
+				// The order and the categories both come from a shop, and a site can have several.
+				a.productSort === 'shop' || ( a.productGroups && a.productGroups !== 'none' ) ? h( PagePicker, {
+					key: 'shop',
+					label: __( 'Page with your shop', 'invoiceninja' ),
+					help: __( 'The form follows the order and categories of the Products block on this page. Choose your home page if that’s where you arranged your products.', 'invoiceninja' ),
+					none: boot.shopTitle
+						? sprintf( /* translators: %s: page title */ __( '%s (the plugin’s Shop page)', 'invoiceninja' ), boot.shopTitle )
+						: __( 'The plugin’s Shop page', 'invoiceninja' ),
+					value: a.shopPage,
+					onChange: ( v ) => set( { shopPage: v } ),
+				} ) : null,
 				h( ToggleControl, {
 					key: 'multiple',
 					label: __( 'Allow several products', 'invoiceninja' ),

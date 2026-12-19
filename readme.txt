@@ -100,6 +100,12 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.9.0 =
+* New: the Quote Request Form can follow the shop on any page, such as your home page, for its product order and categories (Products → Page with your shop).
+* Improved: text flows around and below the Products block's small images, instead of staying in a narrow column beside them.
+* Improved: choosing a product in the quote form no longer moves the rest of the form when "Not sure yet" goes away.
+* Improved: Settings → Subscriptions links to the guide for lifecycle events and provisioning.
+
 = 2.8.0 =
 * New: the Quote Request Form can show its products as a compact list, which takes much less room when there are a lot of them (Products → Show the choices as → Compact list).
 * New: the Quote Request Form can group its products by category, with every product in view or collapsed until opened, and list them by name or in the same order as your shop.

@@ -10,7 +10,8 @@
 	if ( ! ui ) {
 		return;
 	}
-	const { h, Fragment, useState, useEffect, __, sprintf, api, errorText, saveSettings, Button, Notice, Pill, boot } = ui;
+	const { h, Fragment, useState, useEffect, __, sprintf, api, errorText, saveSettings, Button, Notice, Pill, External, boot } = ui;
+	const GUIDE = 'https://github.com/invoiceninja/wordpress/blob/main/docs/hosting.md';
 
 	function SubscriptionRow( { item, onChange, onNote, canAct } ) {
 		const [ relay, setRelay ] = useState( item.relay_url || '' );
@@ -137,6 +138,7 @@
 		return h( Fragment, null,
 			h( 'h2', null, __( 'Subscriptions', 'invoiceninja' ) ),
 			h( 'p', { className: 'in-muted' }, __( 'Sell your Invoice Ninja subscriptions (called Payment Links in Invoice Ninja) with the Pricing Table and Subscribe Button blocks. Send a subscription’s purchases to this site to get lifecycle events (purchased, trial, plan changed, paid, cancelled, suspended, resumed) and, optionally, signed updates for your provisioning system. This is optional: without it people can still buy, pay and see their plan in their account.', 'invoiceninja' ) ),
+			h( 'p', null, h( External, { href: GUIDE }, __( 'Guide to lifecycle events and provisioning', 'invoiceninja' ) ) ),
 			! data.enabled ? h( Notice, { type: 'warning' }, __( 'The Subscriptions feature is off. Turn it on under Features on the Home screen to show the blocks.', 'invoiceninja' ) ) : null,
 			! data.connected ? h( Notice, { type: 'warning' }, __( 'Connect Invoice Ninja first.', 'invoiceninja' ) ) : null,
 			data.connected && ! data.writes_allowed ? h( Notice, { type: 'warning' }, __( 'This site looks like a copy, so it may not change your subscriptions in Invoice Ninja. Allow orders from this site in Status → Tools first.', 'invoiceninja' ) ) : null,

@@ -46,6 +46,20 @@ with sync_playwright() as p:
     card.locator('.invoiceninja-card__excerpt').hover()
     assert more.evaluate('e => getComputedStyle(e).backgroundColor') != 'rgba(0, 0, 0, 0)', 'Learn more does not light up'
 
+    # A small image: the text flows around and below it, and the popup stays in the middle
+    card.locator('.invoiceninja-card__excerpt').evaluate("e => { e.textContent = 'word '.repeat(200); }")
+    flow = card.evaluate('''c => {
+        const range = document.createRange();
+        range.selectNodeContents(c.querySelector('.invoiceninja-card__excerpt'));
+        const lines = [...range.getClientRects()], image = c.querySelector('.invoiceninja-card__media').getBoundingClientRect();
+        return {first: lines[0].left, last: lines[lines.length - 1].left, left: image.left, right: image.right, bottom: image.bottom, end: lines[lines.length - 1].top};
+    }''')
+    assert flow['first'] >= flow['right'] and abs(flow['last'] - flow['left']) < 2 and flow['end'] >= flow['bottom'], flow
+    more.click()
+    box = popup.bounding_box()
+    assert abs(box['y'] + box['height'] / 2 - page.viewport_size['height'] / 2) < 2, box
+    page.keyboard.press('Escape')
+
     # A collapsed category: an error opens it, and it counts what is chosen
     page.goto(base + form_path)
     form = page.locator('[data-invoiceninja-quote-form]')
@@ -55,10 +69,14 @@ with sync_playwright() as p:
     expect(form.get_by_role('alert')).to_be_visible(timeout=15000)
     form.get_by_role('alert').locator('a[href*="product"]').click()
     expect(group.locator('input').first).to_be_focused()
+    send = form.get_by_role('button', name='Send request')
+    before = send.evaluate('e => e.getBoundingClientRect().top + scrollY')
     group.locator('label').nth(0).click()
     group.locator('label').nth(1).click()
     expect(group.locator('[data-chosen]')).to_have_text('2 chosen')
     expect(form.get_by_text('Not sure yet')).to_be_hidden()
+    after = send.evaluate('e => e.getBoundingClientRect().top + scrollY')
+    assert abs(after - before) < 1, ('the form moved', before, after)
     group.locator('.invoiceninja-about__icon').first.click()
     expect(page.locator('dialog[open]')).to_be_visible()
     page.keyboard.press('Escape')

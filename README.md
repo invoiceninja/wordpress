@@ -238,7 +238,7 @@ Turn on **Quote Request Form** and add the block to a page.
 - Fields: name, email, phone, a product (from the ones you choose, plus "Not sure yet") and a message.
 - Each field can be required or optional.
 - Add your own questions, such as the number of seats. Answers go in the quote's private notes, and can also fill a quote custom field in Invoice Ninja.
-- With a lot of products, show them as a **compact list**, grouped by category (collapsed if you like) and in the same order as your shop.
+- With a lot of products, show them as a **compact list**, grouped by category (collapsed if you like) and in the same order as your shop. If your shop is on another page, such as your home page, choose it under **Page with your shop**.
 - **Learn more** buttons can show a product's photo and description in a popup.
 - A **Request quote** button on your products can open the form with that product already chosen (**Settings → Store**).
 - Logged-in users get their name, email and phone filled in.

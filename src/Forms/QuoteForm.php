@@ -167,7 +167,7 @@ final class QuoteForm {
 				$sort     = (string) ( $attributes['productSort'] ?? 'ticked' );
 				$sort     = in_array( $sort, array( 'title', 'shop' ), true ) ? $sort : 'ticked';
 				$titles   = array_column( $rows, 'title', 'id' );
-				$groups   = ProductList::arrange( $rows, $sort, $grouped, $grouped || 'shop' === $sort ? $this->plugin->store->shopBlock() : array() );
+				$groups   = ProductList::arrange( $rows, $sort, $grouped, $grouped || 'shop' === $sort ? $this->plugin->store->shopBlock( absint( $attributes['shopPage'] ?? 0 ) ) : array() );
 				$grouped  = $grouped && array() !== array_filter( array_column( $groups, 'name' ) ); // No categories at all: a plain list.
 				$not_sure = __( 'Not sure yet', 'invoiceninja' );
 				if ( $config['multiple'] || $details || self::useChips( $display, count( $rows ) + 1 ) ) {

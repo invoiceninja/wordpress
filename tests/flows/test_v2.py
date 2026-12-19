@@ -1627,7 +1627,7 @@ def browser_store_smoke():
             check(result.returncode == 0 and 'browser smoke ok' in result.stdout, 'store works in a real browser (%s)' % mode, (result.stdout[-1500:], result.stderr[-3000:]))
         b.api('POST', '/settings', {'modules': {'quote_form': True}})
         made = [wp('post', 'create', '--post_type=page', '--post_status=publish', '--post_title=' + slug, '--post_name=' + slug, '--post_content=' + content, '--porcelain') for slug, content in (
-            ('smoke-cards', '<!-- wp:invoiceninja/products {"learnMore":true,"showExcerpt":true} /-->'),
+            ('smoke-cards', '<!-- wp:invoiceninja/products {"learnMore":true,"showExcerpt":true,"imageLayout":"left"} /-->'),
             ('smoke-form', '<!-- wp:invoiceninja/quote-form {"products":["P1","P2"],"productMultiple":true,"productDetails":true,"requireProduct":true,"productDisplay":"list","productGroups":"closed"} /-->'))]
         option('in_mock_product_extras', '{"P1":{"tags":[{"id":"T1","name":"Tools"}]},"P2":{"tags":[{"id":"T1","name":"Tools"}]}}')
         try:
@@ -1881,6 +1881,16 @@ def shops_by_category_request_quote_and_product_page_parts():
         check(offered(html) == ['P4', 'P2', 'P1', 'P3', 'not_sure'] and 'invoiceninja-chips--list' not in html and 'invoiceninja-choice__group' not in html, 'nothing changes until it is chosen', offered(html))
         check(offered(form_html({'productSort': 'title'})) == ['P3', 'P4', 'P2', 'P1', 'not_sure'], 'by name')
         check(offered(form_html({'productSort': 'shop'})) == ['P3', 'P2', 'P4', 'P1', 'not_sure'], "in the shop's order")
+        home = wp_eval("echo wp_insert_post(array('post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Other shop', 'post_content' => wp_slash('<!-- wp:group --><div class=\"wp-block-group\"><!-- wp:invoiceninja/products {\"orderBy\":\"custom\",\"productOrder\":[\"P1\",\"P4\"],\"categories\":[\"T1\",\"T3\"]} /--></div><!-- /wp:group -->')));")
+        try:
+            html = form_html({'productSort': 'shop', 'shopPage': int(home)})
+            check(offered(html) == ['P1', 'P4', 'P3', 'P2', 'not_sure'], 'or in the order of the shop on another page', offered(html))
+            html = form_html({'productSort': 'shop', 'shopPage': int(home), 'productGroups': 'open'})
+            check(named(html)[0] == 'Good tools', "with that shop's categories", named(html))
+            wp_eval("wp_update_post(array('ID' => %s, 'post_status' => 'draft'));" % home)
+            check(offered(form_html({'productSort': 'shop', 'shopPage': int(home)})) == ['P3', 'P2', 'P4', 'P1', 'not_sure'], 'a page that is gone falls back to the Shop page')
+        finally:
+            wp_eval("wp_delete_post(%s, true);" % home)
         html = form_html({'productSort': 'shop', 'productGroups': 'open', 'productDisplay': 'list'})
         check(named(html) == ['Swag', 'Good tools', 'More products'] and offered(html) == ['P3', 'P2', 'P1', 'P4', 'not_sure'], "in the shop's categories, each product once", (named(html), offered(html)))
         check(html.count('invoiceninja-chips--list') == 4, 'as a compact list')

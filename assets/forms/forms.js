@@ -193,13 +193,13 @@
 		}
 
 		// "Not sure yet" goes with no other answer: it clears them, and it's only offered while
-		// nothing else is chosen.
+		// nothing else is chosen. Its space stays, so the rest of the form doesn't move.
 		const boxes = form.querySelectorAll( 'input[data-multiple]' );
 		const paintAlone = () => {
 			const chosen = Array.prototype.some.call( boxes, ( box ) => box.checked && ! box.hasAttribute( 'data-alone' ) );
 			boxes.forEach( ( box ) => {
 				if ( box.hasAttribute( 'data-alone' ) ) {
-					box.closest( 'label' ).hidden = chosen;
+					box.closest( 'label' ).classList.toggle( 'is-away', chosen );
 				}
 			} );
 		};

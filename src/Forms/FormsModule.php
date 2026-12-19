@@ -175,6 +175,7 @@ final class FormsModule implements Module {
 	 * The block's editor controls.
 	 */
 	public function editorAssets(): void {
+		$shop = (int) $this->plugin->options->setting( 'pages.shop' );
 		wp_enqueue_script( 'invoiceninja-forms-editor', $this->plugin->url() . 'assets/forms/editor.js', array( 'invoiceninja-blocks', 'wp-data', 'wp-core-data', 'wp-components', 'wp-element', 'wp-i18n', 'wp-api-fetch' ), INVOICENINJA_VERSION, true );
 		wp_set_script_translations( 'invoiceninja-forms-editor', 'invoiceninja' );
 		wp_add_inline_script(
@@ -183,6 +184,7 @@ final class FormsModule implements Module {
 				array(
 					'defaultProducts' => $this->form->defaultProducts(),
 					'storeOn'         => (bool) $this->plugin->options->setting( 'modules.store' ),
+					'shopTitle'       => $shop > 0 ? html_entity_decode( wp_strip_all_tags( get_the_title( $shop ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '',
 				)
 			) . ';',
 			'before'

@@ -88,13 +88,15 @@
 	border-radius: var(--invoiceninja-radius);
 	box-sizing: border-box;
 }
-/* A small image beside the text (the Products block's image position). */
-.invoiceninja-card__row { display: flex; gap: 1rem; align-items: flex-start; }
-.invoiceninja-card__row.is-right { flex-direction: row-reverse; }
-.invoiceninja-card__row .invoiceninja-card__media { flex: 0 0 clamp(4rem, 30%, 8rem); }
+/* A small image with the text flowing around and below it, as in an article (the Products block's image position). */
+.invoiceninja-card__row { display: flow-root; }
+.invoiceninja-card__row .invoiceninja-card__media { float: left; float: inline-start; inline-size: clamp(4rem, 30%, 8rem); margin-block: 0.25rem 0.5rem; margin-inline: 0 1rem; }
+.invoiceninja-card__row.is-right .invoiceninja-card__media { float: right; float: inline-end; margin-inline: 1rem 0; }
 .invoiceninja-card__row .invoiceninja-card__noimage { font-size: 2em; }
 .invoiceninja-card__row .invoiceninja-badge { inset-block-start: 0.35rem; inset-inline-start: 0.35rem; padding-inline: 0.4em; font-size: 0.7rem; }
-.invoiceninja-card__text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 0.5rem; min-inline-size: 0; }
+/* Plain blocks: a flex or grid box would stay beside the image instead of flowing around it. The popup keeps its own margins. */
+.invoiceninja-card__row .invoiceninja-card__text > * + :not(dialog) { margin-block-start: 0.5rem; }
+.invoiceninja-card__row .invoiceninja-card__text > * + .invoiceninja-card__descriptor { margin-block-start: 0.25rem; }
 .invoiceninja-card__row .invoiceninja-card__title { margin-block-start: 0; }
 .invoiceninja-card__title { margin: 0.25rem 0 0; font-size: 1.1em; overflow-wrap: anywhere; }
 .invoiceninja-card__title a { text-decoration: none; }

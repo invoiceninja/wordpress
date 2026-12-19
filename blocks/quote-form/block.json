@@ -96,6 +96,10 @@
 			],
 			"default": "ticked"
 		},
+		"shopPage": {
+			"type": "integer",
+			"default": 0
+		},
 		"productGroups": {
 			"type": "string",
 			"enum": [

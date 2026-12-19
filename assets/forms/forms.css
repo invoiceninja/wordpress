@@ -50,6 +50,7 @@
 .invoiceninja-choice__legend { padding: 0; margin-block-end: 0.35rem; font-weight: 600; }
 .invoiceninja-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .invoiceninja-chip { position: relative; display: inline-flex; font-weight: inherit; }
+.invoiceninja-chip.is-away { visibility: hidden; }
 .invoiceninja-quote-form .invoiceninja-chip__input {
 	position: absolute;
 	inset: 0;

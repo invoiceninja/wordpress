@@ -1096,14 +1096,16 @@ final class Store {
 	}
 
 	/**
-	 * The settings of the Products block on the shop page (Settings > Store), so a quote form
-	 * can list products the way the shop does. Empty when the page has no such block.
+	 * The settings of the Products block on a page, so a quote form can list products the way
+	 * that shop does. Empty when the page has no such block.
 	 *
+	 * @param int $page_id A published page, or 0 for the plugin's own Shop page (Settings > Store).
 	 * @return array<string, mixed>
 	 */
-	public function shopBlock(): array {
-		$page = get_post( (int) $this->plugin->options->setting( 'pages.shop' ) );
-		return $page instanceof \WP_Post && (int) $this->plugin->options->setting( 'pages.shop' ) > 0 ? ( self::productsBlock( parse_blocks( $page->post_content ) ) ?? array() ) : array();
+	public function shopBlock( int $page_id = 0 ): array {
+		$id   = $page_id > 0 && 'publish' === get_post_status( $page_id ) ? $page_id : (int) $this->plugin->options->setting( 'pages.shop' );
+		$page = $id > 0 ? get_post( $id ) : null;
+		return $page instanceof \WP_Post ? ( self::productsBlock( parse_blocks( $page->post_content ) ) ?? array() ) : array();
 	}
 
 	/**
