@@ -87,6 +87,44 @@
 	.invoiceninja-chip__input:checked + .invoiceninja-chip__label { border-color: Highlight; }
 }
 
+/* The products in compact rows: the browser's own checkbox or radio and the name, in as many columns as fit. */
+.invoiceninja-chips--list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0 1.25rem; }
+.invoiceninja-chips--list .invoiceninja-chip { display: flex; align-items: center; gap: 0.6rem; min-inline-size: 0; min-block-size: 2rem; cursor: pointer; }
+.invoiceninja-quote-form .invoiceninja-chips--list .invoiceninja-chip__input {
+	position: static;
+	flex: none;
+	inline-size: 1.1rem;
+	block-size: 1.1rem;
+	opacity: 1;
+}
+.invoiceninja-chips--list .invoiceninja-chip .invoiceninja-chip__input + .invoiceninja-chip__label {
+	display: inline;
+	min-block-size: 0;
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	overflow-wrap: anywhere;
+}
+.invoiceninja-chips--list .invoiceninja-chip__input:checked + .invoiceninja-chip__label::before { content: none; }
+.invoiceninja-chips--list .invoiceninja-chip:hover .invoiceninja-chip__label { text-decoration: underline; }
+.invoiceninja-quote-form .is-invalid .invoiceninja-chips--list .invoiceninja-chip__input { outline: 2px solid var(--invoiceninja-error); }
+/* Touch keeps 44 px. */
+@media (pointer: coarse) {
+	.invoiceninja-chips--list .invoiceninja-chip { min-block-size: 2.75rem; }
+}
+
+/* The products by category */
+.invoiceninja-choice__group { margin-block-end: 0.85rem; }
+.invoiceninja-choice__group-name { margin: 0 0 0.35rem; font-size: 0.95em; font-weight: 600; }
+details.invoiceninja-choice__group { margin-block-end: 0.5rem; border: 1px solid var(--invoiceninja-border); border-radius: var(--invoiceninja-radius, 0.5rem); }
+summary.invoiceninja-choice__group-name { margin: 0; padding: 0.6rem 0.85rem; cursor: pointer; }
+summary.invoiceninja-choice__group-name:hover { background: var(--invoiceninja-surface); }
+summary.invoiceninja-choice__group-name:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.invoiceninja-choice__count { color: var(--invoiceninja-muted); font-weight: 400; }
+.invoiceninja-choice__chosen { margin-inline-start: 0.5rem; padding: 0.1em 0.6em; border: 1px solid currentColor; border-radius: 1em; font-size: 0.85em; }
+details.invoiceninja-choice__group > .invoiceninja-chips { padding: 0.25rem 0.85rem 0.85rem; }
+
 /* "Learn more" beside a product. */
 .invoiceninja-chipset { display: inline-flex; align-items: center; gap: 0.5rem; margin-inline-end: 0.75rem; }
 /* The small "i": a 24 px circle in a larger button, so it's easy to hit. */
@@ -117,4 +155,9 @@
 }
 .invoiceninja-about__icon:hover .invoiceninja-about__i { background: var(--invoiceninja-surface); }
 .invoiceninja-quote-form .invoiceninja-about__icon:focus-visible { outline: 2px solid currentColor; outline-offset: 0; border-radius: 0.35rem; }
+.invoiceninja-chips--list .invoiceninja-chipset { display: flex; gap: 0.25rem; margin: 0; min-inline-size: 0; }
+@media (pointer: fine) {
+	.invoiceninja-quote-form .invoiceninja-chips--list .invoiceninja-about__icon { min-block-size: 2rem; margin: 0; }
+}
+.invoiceninja-chips--list .invoiceninja-about__i { inline-size: 1.25rem; block-size: 1.25rem; font-size: 0.8rem; }
 /* The dialog itself is styled in store/store.css, for shop cards too. */

@@ -82,9 +82,28 @@
 			"enum": [
 				"auto",
 				"chips",
+				"list",
 				"dropdown"
 			],
 			"default": "auto"
+		},
+		"productSort": {
+			"type": "string",
+			"enum": [
+				"ticked",
+				"title",
+				"shop"
+			],
+			"default": "ticked"
+		},
+		"productGroups": {
+			"type": "string",
+			"enum": [
+				"none",
+				"open",
+				"closed"
+			],
+			"default": "none"
 		},
 		"showQuantity": {
 			"type": "boolean",

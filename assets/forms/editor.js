@@ -132,17 +132,45 @@
 			a.showProduct ? [
 				// Only the Store feature syncs products, so with it off the list goes stale.
 				boot.storeOn === false ? h( Notice, { key: 'store', status: 'warning', isDismissible: false }, __( 'Store is off, so products no longer sync from Invoice Ninja. Turn Store on under Features on the plugin’s Home screen. You can still delete the shop pages.', 'invoiceninja' ) ) : null,
-				// Several products always show as buttons (checkboxes).
-				a.productMultiple || a.productDetails ? null : h( SelectControl, {
+				// A dropdown has room for neither several answers nor Learn more.
+				h( SelectControl, {
 					key: 'display',
 					label: __( 'Show the choices as', 'invoiceninja' ),
-					value: a.productDisplay || 'auto',
+					help: __( 'With a lot of products, the compact list takes much less room.', 'invoiceninja' ),
+					value: a.productMultiple || a.productDetails ? ( a.productDisplay === 'list' ? 'list' : 'chips' ) : ( a.productDisplay || 'auto' ),
 					options: [
 						{ value: 'auto', label: __( 'Automatic: buttons for up to 6 choices', 'invoiceninja' ) },
 						{ value: 'chips', label: __( 'Buttons', 'invoiceninja' ) },
+						{ value: 'list', label: __( 'Compact list', 'invoiceninja' ) },
 						{ value: 'dropdown', label: __( 'Dropdown', 'invoiceninja' ) },
-					],
+					].filter( ( o ) => ! ( a.productMultiple || a.productDetails ) || o.value === 'chips' || o.value === 'list' ),
 					onChange: ( v ) => set( { productDisplay: v } ),
+					__nextHasNoMarginBottom: true,
+				} ),
+				h( SelectControl, {
+					key: 'sort',
+					label: __( 'Order', 'invoiceninja' ),
+					help: a.productSort === 'shop' ? __( 'Follows the Products block on the shop page chosen in Settings → Store.', 'invoiceninja' ) : undefined,
+					value: a.productSort || 'ticked',
+					options: [
+						{ value: 'ticked', label: __( 'As you tick them below', 'invoiceninja' ) },
+						{ value: 'title', label: __( 'Name, A to Z', 'invoiceninja' ) },
+						{ value: 'shop', label: __( 'Same as your shop', 'invoiceninja' ) },
+					],
+					onChange: ( v ) => set( { productSort: v } ),
+					__nextHasNoMarginBottom: true,
+				} ),
+				h( SelectControl, {
+					key: 'groups',
+					label: __( 'Group by category', 'invoiceninja' ),
+					help: a.productGroups && a.productGroups !== 'none' ? __( 'The categories your shop’s Products block chose come first, in its order, then the others A to Z. A product in several categories is listed once.', 'invoiceninja' ) : undefined,
+					value: a.productGroups || 'none',
+					options: [
+						{ value: 'none', label: __( 'No', 'invoiceninja' ) },
+						{ value: 'open', label: __( 'Yes, with every product in view', 'invoiceninja' ) },
+						{ value: 'closed', label: __( 'Yes, collapsed until opened', 'invoiceninja' ) },
+					],
+					onChange: ( v ) => set( { productGroups: v } ),
 					__nextHasNoMarginBottom: true,
 				} ),
 				h( ToggleControl, {
@@ -156,7 +184,7 @@
 				h( ToggleControl, {
 					key: 'details',
 					label: __( 'Learn more about each product', 'invoiceninja' ),
-					help: __( 'A button beside each product, opening its photo and description without leaving the page. Products hidden from the shop show theirs too. The choices show as buttons.', 'invoiceninja' ),
+					help: __( 'A button beside each product, opening its photo and description without leaving the page. Products hidden from the shop show theirs too. The choices show as buttons or a compact list, not a dropdown.', 'invoiceninja' ),
 					checked: !! a.productDetails,
 					onChange: ( v ) => set( { productDetails: v } ),
 					__nextHasNoMarginBottom: true,

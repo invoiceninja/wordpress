@@ -148,50 +148,79 @@ final class QuoteForm {
 			$error    = '<span class="invoiceninja-field__error" id="' . esc_attr( $id . '-error' ) . '" hidden></span>';
 			$class    = 'invoiceninja-field invoiceninja-field--' . esc_attr( str_replace( '_', '-', $name ) );
 			if ( 'product' === $name ) {
-				$options = array();
-				$more    = array();
+				$rows = array();
+				$more = array();
 				foreach ( $config['products'] as $product_id ) {
 					$info = $this->plugin->cart->quotable( $product_id );
 					if ( null !== $info ) {
-						$options[ $product_id ] = (string) $info['title'];
+						$rows[] = ProductList::row( $product_id, (string) $info['title'], (float) $info['price'], (int) $info['post_id'] );
 						if ( $details ) {
-							[ $button, $dialog ] = $this->plugin->store->details( (int) $info['post_id'], (string) $info['title'], $id . '-about-' . count( $options ), $icon );
+							[ $button, $dialog ] = $this->plugin->store->details( (int) $info['post_id'], (string) $info['title'], $id . '-about-' . count( $rows ), $icon );
 							$more[ $product_id ] = $button;
 							$dialogs            .= $dialog;
 						}
 					}
 				}
-				$options[ FormConfig::NOT_SURE ] = __( 'Not sure yet', 'invoiceninja' );
-				if ( $config['multiple'] ) {
-					// Checkboxes drawn as chips: any number can be chosen, so none is required on its own.
-					$chips = '';
-					$n     = 0;
-					foreach ( $options as $value => $title ) {
-						$chip_id = 0 === $n++ ? $id : $id . '-' . $n;
-						$chips  .= ( empty( $more[ $value ] ) ? '' : '<span class="invoiceninja-chipset">' ) . '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="checkbox" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" data-multiple' . ( FormConfig::NOT_SURE === $value ? ' data-alone' : '' ) . ( (string) $value === $asked ? ' checked' : '' ) . ' aria-describedby="' . esc_attr( $id . '-error' ) . '"><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>' . ( empty( $more[ $value ] ) ? '' : $more[ $value ] . '</span>' );
-					}
-					$hint              = '<span class="invoiceninja-muted"> ' . esc_html__( '(choose any)', 'invoiceninja' ) . '</span>';
-					$rendered[ $name ] = '<fieldset class="' . $class . ' invoiceninja-choice" data-field="product"' . ( $field['required'] ? ' aria-required="true"' : '' ) . '><legend class="invoiceninja-choice__legend">' . esc_html( $labels[ $name ] ) . ( $field['required'] ? $hint : $optional ) . '</legend><div class="invoiceninja-chips">' . $chips . '</div>' . $error . '</fieldset>';
-					continue;
-				}
-				if ( $details || self::useChips( (string) ( $attributes['productDisplay'] ?? 'auto' ), count( $options ) ) ) {
-					// A radio group drawn as chips: works without JavaScript and with arrow keys.
-					$chips = '';
-					$n     = 0;
-					foreach ( $options as $value => $title ) {
+				$display  = (string) ( $attributes['productDisplay'] ?? 'auto' );
+				$grouping = (string) ( $attributes['productGroups'] ?? 'none' );
+				$grouped  = in_array( $grouping, array( 'open', 'closed' ), true );
+				$sort     = (string) ( $attributes['productSort'] ?? 'ticked' );
+				$sort     = in_array( $sort, array( 'title', 'shop' ), true ) ? $sort : 'ticked';
+				$titles   = array_column( $rows, 'title', 'id' );
+				$groups   = ProductList::arrange( $rows, $sort, $grouped, $grouped || 'shop' === $sort ? $this->plugin->store->shopBlock() : array() );
+				$grouped  = $grouped && array() !== array_filter( array_column( $groups, 'name' ) ); // No categories at all: a plain list.
+				$not_sure = __( 'Not sure yet', 'invoiceninja' );
+				if ( $config['multiple'] || $details || self::useChips( $display, count( $rows ) + 1 ) ) {
+					// A radio group drawn as chips (works without JavaScript and with arrow keys), or
+					// checkboxes: any number can be chosen then, so none is required on its own.
+					$n    = 0;
+					$chip = static function ( string $value, string $title ) use ( &$n, $id, $asked, $config, $field, $more, $rows ): string {
 						$chip_id = 0 === $n++ ? $id : $id . '-' . $n;
 						// Only a required question with a single answer starts answered ("Not sure yet" is always offered, so in practice nothing is).
-						$checked = (string) $value === $asked || ( $field['required'] && 1 === count( $options ) ) ? ' checked' : '';
-						$chips  .= ( empty( $more[ $value ] ) ? '' : '<span class="invoiceninja-chipset">' ) . '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="radio" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( (string) $value ) . '" aria-describedby="' . esc_attr( $id . '-error' ) . '"' . ( $field['required'] ? ' required' : '' ) . $checked . '><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>' . ( empty( $more[ $value ] ) ? '' : $more[ $value ] . '</span>' );
+						$checked = $value === $asked || ( ! $config['multiple'] && $field['required'] && ! $rows );
+						$type    = $config['multiple'] ? 'checkbox' : 'radio';
+						$html    = '<label class="invoiceninja-chip" for="' . esc_attr( $chip_id ) . '"><input type="' . $type . '" class="invoiceninja-chip__input" id="' . esc_attr( $chip_id ) . '" name="product" value="' . esc_attr( $value ) . '"'
+							. ( $config['multiple'] ? ' data-multiple' . ( FormConfig::NOT_SURE === $value ? ' data-alone' : '' ) : ( $field['required'] ? ' required' : '' ) )
+							. ( $checked ? ' checked' : '' ) . ' aria-describedby="' . esc_attr( $id . '-error' ) . '"><span class="invoiceninja-chip__label">' . esc_html( $title ) . '</span></label>';
+						return empty( $more[ $value ] ) ? $html : '<span class="invoiceninja-chipset">' . $html . $more[ $value ] . '</span>';
+					};
+					$box  = static fn( string $chips ): string => '<div class="invoiceninja-chips' . ( 'list' === $display ? ' invoiceninja-chips--list' : '' ) . '">' . $chips . '</div>';
+					$body = '';
+					foreach ( $groups as $i => $group ) {
+						$chips = '';
+						foreach ( $group['ids'] as $product_id ) {
+							$chips .= $chip( $product_id, (string) $titles[ $product_id ] );
+						}
+						if ( ! $grouped ) {
+							$body .= $box( $chips . $chip( FormConfig::NOT_SURE, $not_sure ) );
+							continue;
+						}
+						$label_id = $id . '-group-' . $i;
+						$title    = esc_html( '' !== $group['name'] ? $group['name'] : __( 'More products', 'invoiceninja' ) );
+						if ( 'closed' === $grouping ) {
+							// Open when it holds the product a Request quote button was pressed for. forms.js adds how many are chosen.
+							$body .= '<details class="invoiceninja-choice__group"' . ( in_array( $asked, $group['ids'], true ) ? ' open' : '' ) . '><summary class="invoiceninja-choice__group-name">' . $title
+								. ' <span class="invoiceninja-choice__count">(' . count( $group['ids'] ) . ')</span> <span class="invoiceninja-choice__chosen" data-chosen hidden></span></summary>' . $box( $chips ) . '</details>';
+						} else {
+							$body .= '<div class="invoiceninja-choice__group" role="group" aria-labelledby="' . esc_attr( $label_id ) . '"><p class="invoiceninja-choice__group-name" id="' . esc_attr( $label_id ) . '">' . $title . '</p>' . $box( $chips ) . '</div>';
+						}
 					}
-					$rendered[ $name ] = '<fieldset class="' . $class . ' invoiceninja-choice" data-field="product"' . ( $field['required'] ? ' aria-required="true"' : '' ) . '><legend class="invoiceninja-choice__legend">' . esc_html( $labels[ $name ] ) . $optional . '</legend><div class="invoiceninja-chips">' . $chips . '</div>' . $error . '</fieldset>';
+					if ( $grouped ) {
+						$body .= $box( $chip( FormConfig::NOT_SURE, $not_sure ) );
+					}
+					$hint              = $config['multiple'] && $field['required'] ? '<span class="invoiceninja-muted"> ' . esc_html__( '(choose any)', 'invoiceninja' ) . '</span>' : $optional;
+					$rendered[ $name ] = '<fieldset class="' . $class . ' invoiceninja-choice" data-field="product"' . ( $field['required'] ? ' aria-required="true"' : '' ) . '><legend class="invoiceninja-choice__legend">' . esc_html( $labels[ $name ] ) . $hint . '</legend>' . $body . $error . '</fieldset>';
 					continue;
 				}
 				$control = '<select' . $attrs . '><option value="">' . esc_html__( 'Choose…', 'invoiceninja' ) . '</option>';
-				foreach ( $options as $value => $title ) {
-					$control .= '<option value="' . esc_attr( (string) $value ) . '"' . selected( (string) $value, $asked, false ) . '>' . esc_html( $title ) . '</option>';
+				foreach ( $groups as $group ) {
+					$items = '';
+					foreach ( $group['ids'] as $product_id ) {
+						$items .= '<option value="' . esc_attr( $product_id ) . '"' . selected( $product_id, $asked, false ) . '>' . esc_html( (string) $titles[ $product_id ] ) . '</option>';
+					}
+					$control .= $grouped ? '<optgroup label="' . esc_attr( '' !== $group['name'] ? $group['name'] : __( 'More products', 'invoiceninja' ) ) . '">' . $items . '</optgroup>' : $items;
 				}
-				$control .= '</select>';
+				$control .= '<option value="' . esc_attr( FormConfig::NOT_SURE ) . '">' . esc_html( $not_sure ) . '</option></select>';
 			} elseif ( 'message' === $name ) {
 				$control = '<textarea' . $attrs . ' rows="5" maxlength="' . (int) FormConfig::MAX_LENGTH[ $name ] . '"></textarea>';
 			} elseif ( 'quantity' === $name ) {
@@ -326,17 +355,17 @@ final class QuoteForm {
 	}
 
 	/**
-	 * Whether the product question shows as chips: "chips", "dropdown", or "auto" (chips for
-	 * up to six answers, "Not sure yet" included).
+	 * Whether the product question shows as chips: "chips", "list" (chips in compact rows),
+	 * "dropdown", or "auto" (chips for up to six answers, "Not sure yet" included).
 	 *
 	 * @param string $display productDisplay attribute.
 	 * @param int    $options Number of answers.
 	 */
 	public static function useChips( string $display, int $options ): bool {
 		return match ( $display ) {
-			'chips'    => true,
-			'dropdown' => false,
-			default    => $options <= self::AUTO_CHIPS,
+			'chips', 'list' => true,
+			'dropdown'      => false,
+			default         => $options <= self::AUTO_CHIPS,
 		};
 	}
 
@@ -630,6 +659,8 @@ final class QuoteForm {
 			'problem'     => __( 'There is a problem with your request', 'invoiceninja' ),
 			'error'       => __( "Something went wrong and your request wasn't sent. Please try again.", 'invoiceninja' ),
 			'offline'     => __( "We couldn't reach the site. Check your connection and try again.", 'invoiceninja' ),
+			/* translators: %d: number of products chosen in a category */
+			'chosen'      => __( '%d chosen', 'invoiceninja' ),
 			'redirecting' => __( 'Taking you to the next page…', 'invoiceninja' ),
 		);
 	}

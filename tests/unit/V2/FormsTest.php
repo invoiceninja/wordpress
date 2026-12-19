@@ -4,6 +4,7 @@ namespace InvoiceNinja\Tests\V2;
 
 use Brain\Monkey\Functions;
 use InvoiceNinja\Forms\FormConfig;
+use InvoiceNinja\Forms\ProductList;
 use InvoiceNinja\Forms\QuoteCreator;
 use InvoiceNinja\Forms\QuotePayload;
 use InvoiceNinja\Forms\TagManager;
@@ -47,6 +48,43 @@ class FormsTest extends TestCase
         $hidden = FormConfig::withProduct( FormConfig::fromAttributes( [ 'products' => [ 'P1' ], 'showProduct' => false ] ), 'P9' );
         $this->assertTrue( $hidden['fields']['product']['show'] );
         $this->assertSame( [ 'P9' ], $hidden['products'] );
+    }
+
+    /** Four products as ticked: Zebra (Tools), apple (Gifts and Tools), Édam (none), Boots (Wear). */
+    private function productRows(): array
+    {
+        $tools = [ 'id' => 'T1', 'slug' => 'hand-tools', 'name' => 'Tools' ];
+        $gifts = [ 'id' => 'T2', 'slug' => 'gifts', 'name' => 'Gifts' ];
+        $wear  = [ 'id' => '', 'slug' => 'wear', 'name' => 'Wear' ];
+        $row   = fn( $id, $title, $price, $date, $categories ) => compact( 'id', 'title', 'price', 'date', 'categories' );
+        return [
+            $row( 'P1', 'Zebra', 5.0, '2026-01-03 00:00:00', [ $tools ] ),
+            $row( 'P2', 'apple', 9.0, '2026-01-01 00:00:00', [ $tools, $gifts ] ),
+            $row( '33', 'Édam', 5.0, '2026-01-04 00:00:00', [] ),
+            $row( 'P4', 'Boots', 1.0, '2026-01-02 00:00:00', [ $wear ] ),
+        ];
+    }
+
+    public function testProductsFollowTheTickedNameOrShopOrder()
+    {
+        Functions\when( 'remove_accents' )->alias( fn( $s ) => str_replace( 'É', 'E', $s ) );
+        $ids = fn( $sort, $shop = [] ) => ProductList::arrange( $this->productRows(), $sort, false, $shop )[0]['ids'];
+        $this->assertSame( [ 'P1', 'P2', '33', 'P4' ], $ids( 'ticked', [ 'orderBy' => 'price' ] ) );
+        $this->assertSame( [ 'P2', 'P4', '33', 'P1' ], $ids( 'title', [ 'orderBy' => 'price' ] ) );
+        $this->assertSame( [ 'P2', 'P4', '33', 'P1' ], $ids( 'shop' ), 'no Products block on the shop page: by name, its default' );
+        $this->assertSame( [ 'P4', '33', 'P1', 'P2' ], $ids( 'shop', [ 'orderBy' => 'price' ] ), 'a tie goes by name' );
+        $this->assertSame( [ '33', 'P1', 'P4', 'P2' ], $ids( 'shop', [ 'orderBy' => 'date' ] ) );
+        $this->assertSame( [ '33', 'P1', 'P2', 'P4' ], $ids( 'shop', [ 'orderBy' => 'custom', 'productOrder' => [ 'GONE', '33', 'P1' ] ] ), 'the rest by name' );
+    }
+
+    public function testProductsAreGroupedOnceEachInTheShopsCategoryOrder()
+    {
+        Functions\when( 'remove_accents' )->returnArg();
+        Functions\when( 'sanitize_title' )->alias( 'strtolower' );
+        $groups = fn( $shop ) => array_map( fn( $g ) => $g['name'] . ':' . implode( ',', $g['ids'] ), ProductList::arrange( $this->productRows(), 'title', true, $shop ) );
+        $this->assertSame( [ 'Gifts:P2', 'Tools:P1', 'Wear:P4', ':33' ], $groups( [] ), 'by name, products without a category last' );
+        $this->assertSame( [ 'Wear:P4', 'Tools:P2,P1', ':33' ], $groups( [ 'categories' => [ 'Wear', 'T1' ] ] ), 'the chosen ones first, by slug or tag id' );
+        $this->assertSame( [ [ 'name' => '', 'ids' => [] ] ], ProductList::arrange( [], 'ticked', true ) );
     }
 
     public function testConsentNeedsAPageToBeRequired()

@@ -93,6 +93,14 @@
 		// Every control of a field (a chip group has one per answer).
 		const inputsOf = ( name ) => form.querySelectorAll( '[name="' + name + '"]' );
 
+		// A product in a collapsed category can't take focus until the category is open.
+		function reveal( input ) {
+			const group = input.closest( 'details' );
+			if ( group ) {
+				group.open = true;
+			}
+		}
+
 		function resetErrors() {
 			summary.hidden = true;
 			summary.removeAttribute( 'role' );
@@ -121,6 +129,7 @@
 							e.preventDefault();
 							const target = document.getElementById( item.id );
 							if ( target ) {
+								reveal( target );
 								target.focus();
 							}
 						} );
@@ -206,6 +215,17 @@
 			} );
 			paintAlone();
 		} );
+
+		// A collapsed category says how many of its products are chosen.
+		const groups = form.querySelectorAll( 'details.invoiceninja-choice__group' );
+		const paintGroups = () => groups.forEach( ( group ) => {
+			const note = group.querySelector( '[data-chosen]' );
+			const chosen = group.querySelectorAll( 'input:checked' ).length;
+			note.textContent = chosen ? String( t.chosen || '%d' ).replace( '%d', String( chosen ) ) : '';
+			note.hidden = ! chosen;
+		} );
+		form.addEventListener( 'change', paintGroups );
+		paintGroups();
 		paintAlone(); // A product can be chosen already (a Request quote button, or a reload).
 
 		// Logged in: fill in what the site knows, leaving anything already typed alone.

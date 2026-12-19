@@ -43,6 +43,28 @@
 			"type": "boolean",
 			"default": true
 		},
+		"imageLayout": {
+			"type": "string",
+			"default": "top",
+			"enum": [
+				"top",
+				"left",
+				"right"
+			]
+		},
+		"noImage": {
+			"type": "string",
+			"default": "letter",
+			"enum": [
+				"letter",
+				"default",
+				"none"
+			]
+		},
+		"defaultImage": {
+			"type": "integer",
+			"default": 0
+		},
 		"showPrice": {
 			"type": "boolean",
 			"default": true

@@ -709,7 +709,7 @@ final class Store {
 	 * args (?category=, ?sort=), so they work without JavaScript and pages cache like any
 	 * other URL with a query.
 	 *
-	 * @param array<string, mixed> $a Attributes: columns, perPage, orderBy (title, price, date or custom), productOrder (product ids, for custom), showImage, showPrice, showStock, showExcerpt, learnMore, showButton, showQuote, soldOut, showFilter, showSort, descriptor, categories (tag ids or slugs, in order), groupByCategory.
+	 * @param array<string, mixed> $a Attributes: columns, perPage, orderBy (title, price, date or custom), productOrder (product ids, for custom), showImage, imageLayout (top, left or right), noImage (letter, default or none), defaultImage (attachment id, for default), showPrice, showStock, showExcerpt, learnMore, showButton, showQuote, soldOut, showFilter, showSort, descriptor, categories (tag ids or slugs, in order), groupByCategory.
 	 */
 	public function products( array $a ): string {
 		$a     = $a + array(
@@ -718,6 +718,9 @@ final class Store {
 			'orderBy'         => 'title',
 			'productOrder'    => array(),
 			'showImage'       => true,
+			'imageLayout'     => 'top',
+			'noImage'         => 'letter',
+			'defaultImage'    => 0,
 			'showPrice'       => true,
 			'showStock'       => true,
 			'showExcerpt'     => false,
@@ -823,7 +826,8 @@ final class Store {
 			return '<div class="invoiceninja-products invoiceninja-empty"><p>' . esc_html__( 'No products to show yet.', 'invoiceninja' ) . '</p>' . $this->emptyShopNote( (bool) $only ) . '</div>';
 		}
 		$columns = max( 1, min( 6, (int) $a['columns'] ) );
-		$grid    = static fn( string $cards ): string => '<ul class="invoiceninja-products__grid" style="--invoiceninja-columns:' . $columns . '">' . $cards . '</ul>';
+		$side    = $a['showImage'] && in_array( $a['imageLayout'], array( 'left', 'right' ), true );
+		$grid    = static fn( string $cards ): string => '<ul class="invoiceninja-products__grid' . ( $side ? ' is-side' : '' ) . '" style="--invoiceninja-columns:' . $columns . '">' . $cards . '</ul>';
 		$html    = '<div class="invoiceninja-products" data-invoiceninja-store>' . $toolbar;
 		if ( $grouped ) {
 			// The categories in their order, then products in none of them.
@@ -1013,28 +1017,24 @@ final class Store {
 		$title = wp_strip_all_tags( get_the_title( $post ) );
 		$left  = $this->stockLeft( $info );
 		$html  = '';
+		$media = '';
 		$badge = false;
-		if ( $a['showImage'] ) {
-			$photos = $this->photos( $post->ID, true );
-			$image  = $photos ? wp_get_attachment_image(
-				$photos[0],
-				'medium_large',
-				false,
-				array(
-					'class'   => 'invoiceninja-card__image',
-					'alt'     => '',
-					'loading' => 'lazy',
-					'sizes'   => '(max-width: 480px) 50vw, (max-width: 781px) 50vw, 33vw',
-				)
-			) : '';
+		$side  = in_array( $a['imageLayout'], array( 'left', 'right' ), true ) ? (string) $a['imageLayout'] : '';
+		// With Learn more on, the image, name and description open the popup too. The links still
+		// lead to the product's page: without JavaScript, in a new tab, and for search engines.
+		$about             = wp_unique_id( 'invoiceninja-about-' );
+		[ $more, $dialog ] = $a['learnMore'] ? $this->details( $post->ID, $title, $about, false ) : array( '', '' );
+		$opens             = '' !== $dialog ? ' data-about="' . esc_attr( $about ) . '"' : '';
+		$image             = $a['showImage'] ? $this->cardImage( $post->ID, $a, '' !== $side ) : '';
+		if ( $a['showImage'] && ( '' !== $image || 'none' !== $a['noImage'] ) ) {
 			// The badge repeats the stock line, which stays for screen readers (this link is hidden from them).
 			$note  = $sold_out ? __( 'Sold out', 'invoiceninja' ) : ( null !== $left && $a['showStock'] ? $this->onlyLeft( $left ) : '' );
 			$badge = '' !== $note;
-			$html .= '<a class="invoiceninja-card__media" href="' . esc_url( $link ) . '" tabindex="-1" aria-hidden="true">'
-				. ( $image ? $image : '<span class="invoiceninja-card__noimage">' . esc_html( mb_substr( $title, 0, 1 ) ) . '</span>' )
+			$media = '<a class="invoiceninja-card__media" href="' . esc_url( $link ) . '" tabindex="-1" aria-hidden="true"' . $opens . '>'
+				. ( '' !== $image ? $image : '<span class="invoiceninja-card__noimage">' . esc_html( mb_substr( $title, 0, 1 ) ) . '</span>' )
 				. ( $badge ? '<span class="invoiceninja-badge' . ( $sold_out ? '' : ' is-low' ) . '">' . esc_html( $note ) . '</span>' : '' ) . '</a>';
 		}
-		$html      .= '<h3 class="invoiceninja-card__title"><a href="' . esc_url( $link ) . '">' . esc_html( $title ) . '</a></h3>';
+		$html      .= '<h3 class="invoiceninja-card__title"><a href="' . esc_url( $link ) . '"' . ( '' !== $opens ? $opens . ' aria-haspopup="dialog"' : '' ) . '>' . esc_html( $title ) . '</a></h3>';
 		$descriptor = $this->descriptor( $post->ID, (string) $a['descriptor'] );
 		if ( '' !== $descriptor ) {
 			$html .= '<p class="invoiceninja-card__descriptor">' . esc_html( $descriptor ) . '</p>';
@@ -1049,20 +1049,90 @@ final class Store {
 				. $stock . '</p>';
 		}
 		if ( $a['showExcerpt'] ) {
-			$html .= '<p class="invoiceninja-card__excerpt">' . esc_html( wp_trim_words( $info['notes'], 20 ) ) . '</p>';
+			$html .= '<p class="invoiceninja-card__excerpt"' . $opens . '>' . esc_html( wp_trim_words( $info['notes'], 20 ) ) . '</p>';
 		}
-		if ( $a['learnMore'] ) {
-			// The photo and the whole description in a popup, without leaving the shop.
-			[ $button, $dialog ] = $this->details( $post->ID, $title, wp_unique_id( 'invoiceninja-about-' ), false );
-			$html               .= '' !== $button ? '<p class="invoiceninja-card__more">' . $button . '</p>' . $dialog : '';
+		if ( '' !== $dialog ) {
+			$html .= '<p class="invoiceninja-card__more">' . $more . '</p>' . $dialog;
 		}
+		// Beside the text, the image is small; the buttons keep the card's whole width.
+		$html = '' !== $media && '' !== $side ? '<div class="invoiceninja-card__row is-' . $side . '">' . $media . '<div class="invoiceninja-card__text">' . $html . '</div></div>' : $media . $html;
 		if ( $a['showButton'] ) {
 			$html .= $this->button( $id, $info, false );
 		}
 		if ( $a['showQuote'] ) {
 			$html .= $this->quoteButton( $id, $info, (bool) $a['showButton'] );
 		}
-		return '<article class="invoiceninja-card">' . $html . '</article>';
+		return '<article class="invoiceninja-card' . ( '' !== $opens ? ' is-about' : '' ) . '">' . $html . '</article>';
+	}
+
+	/**
+	 * A card's image: the product's first photo, or the block's own image for products without
+	 * one. '' when there is neither.
+	 *
+	 * @param int                  $post_id Product post.
+	 * @param array<string, mixed> $a       Attributes.
+	 * @param bool                 $small   Beside the text rather than above it.
+	 */
+	private function cardImage( int $post_id, array $a, bool $small ): string {
+		$photos = $this->photos( $post_id, true );
+		$ids    = array( $photos[0] ?? 0, 'default' === $a['noImage'] ? (int) $a['defaultImage'] : 0 );
+		foreach ( array_filter( $ids ) as $id ) {
+			$image = (string) wp_get_attachment_image(
+				$id,
+				$small ? 'medium' : 'medium_large',
+				false,
+				array(
+					'class'   => 'invoiceninja-card__image',
+					'alt'     => '',
+					'loading' => 'lazy',
+					'sizes'   => $small ? '8rem' : '(max-width: 480px) 50vw, (max-width: 781px) 50vw, 33vw',
+				)
+			);
+			if ( '' !== $image ) {
+				return $image;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * The settings of the Products block on the shop page (Settings > Store), so a quote form
+	 * can list products the way the shop does. Empty when the page has no such block.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function shopBlock(): array {
+		$page = get_post( (int) $this->plugin->options->setting( 'pages.shop' ) );
+		return $page instanceof \WP_Post && (int) $this->plugin->options->setting( 'pages.shop' ) > 0 ? ( self::productsBlock( parse_blocks( $page->post_content ) ) ?? array() ) : array();
+	}
+
+	/**
+	 * The first Products block among these, also inside other blocks and synced patterns.
+	 *
+	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
+	 * @param int                              $depth  How many synced patterns deep.
+	 * @return array<string, mixed>|null Its attributes.
+	 */
+	private static function productsBlock( array $blocks, int $depth = 0 ): ?array {
+		foreach ( $blocks as $block ) {
+			$name  = (string) ( $block['blockName'] ?? '' );
+			$attrs = is_array( $block['attrs'] ?? null ) ? $block['attrs'] : array();
+			if ( 'invoiceninja/products' === $name ) {
+				return $attrs;
+			}
+			$inner = is_array( $block['innerBlocks'] ?? null ) ? $block['innerBlocks'] : array();
+			if ( 'core/block' === $name && $depth < 3 && ! empty( $attrs['ref'] ) ) {
+				$pattern = get_post( (int) $attrs['ref'] );
+				$inner   = $pattern instanceof \WP_Post && 'wp_block' === $pattern->post_type ? parse_blocks( $pattern->post_content ) : array();
+				$found   = self::productsBlock( $inner, $depth + 1 );
+			} else {
+				$found = self::productsBlock( $inner, $depth );
+			}
+			if ( null !== $found ) {
+				return $found;
+			}
+		}
+		return null;
 	}
 
 	/**

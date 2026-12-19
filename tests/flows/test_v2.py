@@ -1625,6 +1625,21 @@ def browser_store_smoke():
                    'sh', '-c', 'pip install -q playwright==1.48.0 >/dev/null 2>&1 && python /t/store_smoke.py "$0" "$1" "$2" "$3"', 'http://localhost:8089', path('shop'), path('checkout'), mode]
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
             check(result.returncode == 0 and 'browser smoke ok' in result.stdout, 'store works in a real browser (%s)' % mode, (result.stdout[-1500:], result.stderr[-3000:]))
+        b.api('POST', '/settings', {'modules': {'quote_form': True}})
+        made = [wp('post', 'create', '--post_type=page', '--post_status=publish', '--post_title=' + slug, '--post_name=' + slug, '--post_content=' + content, '--porcelain') for slug, content in (
+            ('smoke-cards', '<!-- wp:invoiceninja/products {"learnMore":true,"showExcerpt":true} /-->'),
+            ('smoke-form', '<!-- wp:invoiceninja/quote-form {"products":["P1","P2"],"productMultiple":true,"productDetails":true,"requireProduct":true,"productDisplay":"list","productGroups":"closed"} /-->'))]
+        option('in_mock_product_extras', '{"P1":{"tags":[{"id":"T1","name":"Tools"}]},"P2":{"tags":[{"id":"T1","name":"Tools"}]}}')
+        try:
+            sync(b, force=True)
+            cmd[-5:] = ['pip install -q playwright==1.48.0 >/dev/null 2>&1 && python /t/catalog_smoke.py "$0" "$1" "$2"', 'http://localhost:8089', '/smoke-cards/', '/smoke-form/']
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            check(result.returncode == 0 and 'browser smoke ok' in result.stdout, 'popups and collapsed categories work in a real browser', (result.stdout[-1500:], result.stderr[-3000:]))
+        finally:
+            wp('post', 'delete', *made, '--force')
+            option('in_mock_product_extras', '{"P1":{"tags":[]},"P2":{"tags":[]}}')
+            sync(b, force=True)
+            wp('option', 'delete', 'in_mock_product_extras', check_ok=False)
     finally:
         b.api('POST', '/settings', {'store': {'mode': 'cart'}})
         b.api('POST', '/store/display', {'action': 'legacy'})
@@ -1814,8 +1829,27 @@ def shops_by_category_request_quote_and_product_page_parts():
             html = shop_html(attributes)
             buttons = re.findall(r'data-about="([^"]+)"', html)
             dialogs = re.findall(r'<dialog class="invoiceninja-about" id="([^"]+)"', html)
-            check(buttons and buttons == dialogs and len(set(buttons)) == len(buttons), 'a Learn more button and its own popup on each card', (attributes, buttons, dialogs))
+            check(buttons and buttons == [d for d in dialogs for _ in range(3)] and len(set(dialogs)) == len(dialogs), 'the image, name and Learn more button open each card\'s own popup', (attributes, buttons, dialogs))
         check('Widget description' in html.split('<dialog', 1)[-1], 'with the whole description', html[:4000])
+        check(re.search(r'invoiceninja-card__title"><a href="http[^"]+" data-about=', html), 'the name still links to the product\'s page')
+        check(re.search(r'invoiceninja-card__excerpt" data-about=', shop_html({'learnMore': True, 'showExcerpt': True})), 'the short description opens it too')
+
+        # Products without an image, and where the image goes
+        count = lambda html, text: html.count(text)
+        check(count(shop_html({}), 'class="invoiceninja-card__noimage"') == 4, 'the first letter by default')
+        html = shop_html({'noImage': 'none'})
+        check(count(html, 'class="invoiceninja-card__media"') == 0 and len(titles(html)) == 4, 'or no image at all', html[:3000])
+        image = wp_eval("require_once ABSPATH . 'wp-admin/includes/image.php'; $f = wp_upload_bits('default-product.png', null, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')); echo wp_insert_attachment(array('post_mime_type' => 'image/png', 'post_title' => 'Default product', 'post_status' => 'inherit'), $f['file']);")
+        try:
+            html = shop_html({'noImage': 'default', 'defaultImage': int(image)})
+            check(len(re.findall(r'<img[^>]*default-product[^>]*invoiceninja-card__image|<img[^>]*invoiceninja-card__image[^>]*default-product|default-product[^>]*invoiceninja-card__image', html)) == 4 and 'invoiceninja-card__noimage' not in html, 'or a default image', html[:3000])
+            wp_eval("set_post_thumbnail(%s, %s);" % (product_ids()['Widget'][0], image))
+            html = shop_html({'noImage': 'none', 'imageLayout': 'right'})
+            check(count(html, 'class="invoiceninja-card__media"') == 1 and count(html, 'invoiceninja-card__row is-right') == 1 and 'invoiceninja-products__grid is-side' in html, 'a small image beside the text, only where there is one', html[:3000])
+        finally:
+            wp_eval("delete_post_thumbnail(%s); wp_delete_attachment(%s, true);" % (product_ids()['Widget'][0], image))
+        check(count(shop_html({'noImage': 'default', 'defaultImage': int(image)}), 'class="invoiceninja-card__noimage"') == 4, 'a deleted default image falls back to the letter')
+        check('is-side' not in shop_html({'imageLayout': 'sideways'}), 'an unknown position is the usual one')
 
         # Request quote
         check('invoiceninja-ask' not in shop_html({}), 'no Request quote button until a page is chosen')
@@ -1836,6 +1870,26 @@ def shops_by_category_request_quote_and_product_page_parts():
         for bad in ('NOPE', '%3Cscript%3E', 'not_sure'):
             _, _, html = Browser().get('/ask-us/?quote_product=' + bad)
             check(chosen(html) == [] and offered(html) == ['P2', 'not_sure'], 'anything else is ignored', (bad, offered(html)))
+
+        # The form's products like the shop's: its order, its categories, in compact rows
+        def form_html(attributes, query=''):
+            wp_eval("wp_update_post(array('ID' => %s, 'post_content' => wp_slash('<!-- wp:invoiceninja/quote-form %s /-->')));" % (quote, json.dumps(dict({'products': ['P4', 'P2', 'P1', 'P3'], 'productMultiple': True}, **attributes))))
+            return Browser().get('/ask-us/' + query)[2]
+        named = lambda html: re.findall(r'invoiceninja-choice__group-name"[^>]*>([^<]+?) ?<', html)
+        shop_html({'orderBy': 'custom', 'productOrder': ['P3', 'P2'], 'categories': ['T3', 'T1']})
+        html = form_html({})
+        check(offered(html) == ['P4', 'P2', 'P1', 'P3', 'not_sure'] and 'invoiceninja-chips--list' not in html and 'invoiceninja-choice__group' not in html, 'nothing changes until it is chosen', offered(html))
+        check(offered(form_html({'productSort': 'title'})) == ['P3', 'P4', 'P2', 'P1', 'not_sure'], 'by name')
+        check(offered(form_html({'productSort': 'shop'})) == ['P3', 'P2', 'P4', 'P1', 'not_sure'], "in the shop's order")
+        html = form_html({'productSort': 'shop', 'productGroups': 'open', 'productDisplay': 'list'})
+        check(named(html) == ['Swag', 'Good tools', 'More products'] and offered(html) == ['P3', 'P2', 'P1', 'P4', 'not_sure'], "in the shop's categories, each product once", (named(html), offered(html)))
+        check(html.count('invoiceninja-chips--list') == 4, 'as a compact list')
+        html = form_html({'productSort': 'shop', 'productGroups': 'closed'}, '?quote_product=P2')
+        check(re.findall(r'<details class="invoiceninja-choice__group"( open)?>', html) == ['', ' open', ''] and chosen(html) == ['P2'], 'collapsed, except the category of the product asked for', chosen(html))
+        html = form_html({'productMultiple': False, 'productDisplay': 'dropdown', 'productGroups': 'closed'})
+        check(re.findall(r'<optgroup label="([^"]+)">', html) == ['Swag', 'Good tools', 'More products'] and 'value="not_sure"' in html, 'and in a dropdown')
+        form_html({'products': ['P2']})
+
         ids = product_ids()
         wp_eval("(new InvoiceNinja\\Catalog\\Visibility())->hide(%s);" % ids['Widget'][0])
         _, _, html = Browser().get('/ask-us/?quote_product=P1')

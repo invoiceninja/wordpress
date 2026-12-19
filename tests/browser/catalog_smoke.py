@@ -1,0 +1,71 @@
+"""Browser smoke test of shop card popups and a quote form with collapsed categories, run
+inside the Playwright image.
+
+Usage (from tests/flows): BROWSER=1 python3 run.py browser
+Inside the container: python catalog_smoke.py <base> <shop path> <form path>
+"""
+import sys
+
+from playwright.sync_api import sync_playwright, expect
+
+base, shop, form_path = sys.argv[1:4]
+errors = []
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    context = browser.new_context()
+    page = context.new_page()
+    # A refused form answers 422 by design; the browser logs that as a failed resource.
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+
+    # The image, name, description and Learn more all open the popup, without leaving the shop
+    page.goto(base + shop)
+    card = page.locator('.invoiceninja-card', has_text='Widget').first
+    popup = card.locator('dialog')
+    name = card.locator('.invoiceninja-card__title a')
+    more = card.locator('.invoiceninja-about__open')
+    for opener, focus in ((card.locator('.invoiceninja-card__media'), name), (name, name), (card.locator('.invoiceninja-card__excerpt'), name), (more, more)):
+        opener.click()
+        expect(popup).to_be_visible()
+        assert page.url == base + shop, page.url
+        page.keyboard.press('Escape')
+        expect(popup).to_be_hidden()
+        expect(focus).to_be_focused()
+    name.press('Enter')
+    popup.get_by_role('button', name='Close').click()
+    expect(popup).to_be_hidden()
+    # A new tab still gets the product's own page
+    with context.expect_page() as opened:
+        name.click(modifiers=['ControlOrMeta'])
+    opened.value.wait_for_load_state()
+    assert shop not in opened.value.url, opened.value.url
+    opened.value.close()
+    expect(popup).to_be_hidden()
+    # Learn more lights up with the pointer on any of them
+    card.locator('.invoiceninja-card__excerpt').hover()
+    assert more.evaluate('e => getComputedStyle(e).backgroundColor') != 'rgba(0, 0, 0, 0)', 'Learn more does not light up'
+
+    # A collapsed category: an error opens it, and it counts what is chosen
+    page.goto(base + form_path)
+    form = page.locator('[data-invoiceninja-quote-form]')
+    group = form.locator('details').first
+    expect(group.locator('input').first).to_be_hidden()
+    form.get_by_role('button', name='Send request').click()
+    expect(form.get_by_role('alert')).to_be_visible(timeout=15000)
+    form.get_by_role('alert').locator('a[href*="product"]').click()
+    expect(group.locator('input').first).to_be_focused()
+    group.locator('label').nth(0).click()
+    group.locator('label').nth(1).click()
+    expect(group.locator('[data-chosen]')).to_have_text('2 chosen')
+    expect(form.get_by_text('Not sure yet')).to_be_hidden()
+    group.locator('.invoiceninja-about__icon').first.click()
+    expect(page.locator('dialog[open]')).to_be_visible()
+    page.keyboard.press('Escape')
+    page.goto(base + form_path + '?quote_product=P2')
+    expect(page.locator('details[open] [data-chosen]')).to_have_text('1 chosen')
+
+    browser.close()
+
+assert not errors, errors
+print('browser smoke ok')

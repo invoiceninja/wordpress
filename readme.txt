@@ -100,6 +100,14 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.8.0 =
+* New: the Quote Request Form can show its products as a compact list, which takes much less room when there are a lot of them (Products → Show the choices as → Compact list).
+* New: the Quote Request Form can group its products by category, with every product in view or collapsed until opened, and list them by name or in the same order as your shop.
+* New: the Products block can show your own default image for products without one, or no image (Show → Products without an image).
+* New: the Products block's images can be small, to the left or right of the text (Show → Image position).
+* Improved: with the "Learn more" link on, the image, name and short description on a shop card open the popup too. Opening a name in a new tab still goes to the product's page.
+* Improved: the "Learn more" link is easier to click and lights up under the pointer.
+
 = 2.7.0 =
 * New: the Products block can show products in your own order. Choose Order by → Your own order and move them up or down in the block's settings. The order also applies within each category, and new products go at the end.
 * New: a "Learn more" link on the Products block's cards opens the product's photo and whole description in a popup, without leaving the shop (Show → "Learn more" link).

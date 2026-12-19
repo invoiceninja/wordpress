@@ -109,7 +109,9 @@ All the blocks are in the **Invoice Ninja** category of the block inserter. They
 
 Write a description for each category under **Products → Categories**. In a shortcode, use their slugs: `[invoiceninja_products categories="mugs,shirts" group_by_category="true"]`. For your own order, list product ids: `[invoiceninja_products order_by="custom" product_order="P2,P1"]`.
 
-Turn on **"Learn more" link** in the block's **Show** settings to open a product's photo and whole description in a popup, without leaving the shop.
+Turn on **"Learn more" link** in the block's **Show** settings to open a product's photo and whole description in a popup, without leaving the shop. The image, name and short description open it too.
+
+**Images** can be large above the text, or small to the left or right of it (**Show → Image position**). For products without one, show the first letter of the name, your own default image, or no image.
 
 <p align="center"><img src="docs/images/editor.png" alt="The Products block in the editor" width="900"></p>
 
@@ -236,6 +238,7 @@ Turn on **Quote Request Form** and add the block to a page.
 - Fields: name, email, phone, a product (from the ones you choose, plus "Not sure yet") and a message.
 - Each field can be required or optional.
 - Add your own questions, such as the number of seats. Answers go in the quote's private notes, and can also fill a quote custom field in Invoice Ninja.
+- With a lot of products, show them as a **compact list**, grouped by category (collapsed if you like) and in the same order as your shop.
 - **Learn more** buttons can show a product's photo and description in a popup.
 - A **Request quote** button on your products can open the form with that product already chosen (**Settings → Store**).
 - Logged-in users get their name, email and phone filled in.

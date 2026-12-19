@@ -14,7 +14,7 @@
 
 	const { createElement: h, Fragment, useEffect, useState } = wp.element;
 	const { __, sprintf } = wp.i18n;
-	const { InspectorControls, useBlockProps } = wp.blockEditor;
+	const { InspectorControls, MediaUpload, MediaUploadCheck, useBlockProps } = wp.blockEditor;
 	const { Button, CheckboxControl, PanelBody, ToggleControl, RangeControl, SelectControl, TextControl, Spinner, Placeholder } = wp.components;
 	// How ordering works on this site, and whether products have a page to request a quote on.
 	const shop = Object.assign( { mode: 'cart', quote: false, urls: {} }, window.invoiceNinjaBlocksStore );
@@ -148,6 +148,25 @@
 				h( Button, { size: 'small', icon: 'arrow-down-alt2', label: sprintf( __( 'Move %s down', 'invoiceninja' ), p.title ), disabled: i === shown.length - 1, onClick: () => move( i, 1 ) } ) ) ) );
 	}
 
+	// What a Products block's cards show for a product without an image.
+	function NoImage( { mode, image, onChange } ) {
+		return h( Fragment, null,
+			h( SelectControl, { label: __( 'Products without an image', 'invoiceninja' ), value: mode || 'letter', options: [
+				{ value: 'letter', label: __( 'Show the first letter of the name', 'invoiceninja' ) },
+				{ value: 'default', label: __( 'Show your own default image', 'invoiceninja' ) },
+				{ value: 'none', label: __( 'Show no image', 'invoiceninja' ) },
+			], onChange: ( v ) => onChange( { noImage: v } ), __nextHasNoMarginBottom: true } ),
+			mode === 'default' ? h( MediaUploadCheck, { fallback: h( 'p', { className: 'components-base-control__help' }, __( 'Ask someone who can upload files to choose the image.', 'invoiceninja' ) ) },
+				h( 'div', { style: { display: 'flex', gap: '8px', margin: '8px 0 16px' } },
+					h( MediaUpload, {
+						allowedTypes: [ 'image' ],
+						value: image || undefined,
+						onSelect: ( media ) => onChange( { defaultImage: media.id } ),
+						render: ( { open } ) => h( Button, { variant: 'secondary', onClick: open }, image ? __( 'Replace default image', 'invoiceninja' ) : __( 'Choose default image', 'invoiceninja' ) ),
+					} ),
+					image ? h( Button, { variant: 'tertiary', isDestructive: true, onClick: () => onChange( { defaultImage: 0 } ) }, __( 'Remove', 'invoiceninja' ) ) : null ) ) : null );
+	}
+
 	// The buttons under a product: named after what they do on this site.
 	const buyToggle = ( checked, onChange ) => h( ToggleControl, {
 		key: 'showButton',
@@ -180,9 +199,16 @@
 					{ value: 'hide', label: __( 'Hide', 'invoiceninja' ) },
 				], onChange: ( v ) => set( { soldOut: v } ), __nextHasNoMarginBottom: true } ) ),
 			h( PanelBody, { key: 'show', title: __( 'Show', 'invoiceninja' ) },
-				[ [ 'showImage', __( 'Image', 'invoiceninja' ) ], [ 'showPrice', __( 'Price', 'invoiceninja' ) ], [ 'showStock', __( 'Stock left (when low)', 'invoiceninja' ) ], [ 'showExcerpt', __( 'Short description', 'invoiceninja' ) ] ]
+				h( ToggleControl, { label: __( 'Image', 'invoiceninja' ), checked: !! a.showImage, onChange: ( v ) => set( { showImage: v } ), __nextHasNoMarginBottom: true } ),
+				a.showImage ? h( SelectControl, { label: __( 'Image position', 'invoiceninja' ), value: a.imageLayout || 'top', options: [
+					{ value: 'top', label: __( 'Large, above the text', 'invoiceninja' ) },
+					{ value: 'left', label: __( 'Small, left of the text', 'invoiceninja' ) },
+					{ value: 'right', label: __( 'Small, right of the text', 'invoiceninja' ) },
+				], onChange: ( v ) => set( { imageLayout: v } ), __nextHasNoMarginBottom: true } ) : null,
+				a.showImage ? h( NoImage, { mode: a.noImage, image: a.defaultImage, onChange: set } ) : null,
+				[ [ 'showPrice', __( 'Price', 'invoiceninja' ) ], [ 'showStock', __( 'Stock left (when low)', 'invoiceninja' ) ], [ 'showExcerpt', __( 'Short description', 'invoiceninja' ) ] ]
 					.map( ( [ key, label ] ) => h( ToggleControl, { key, label, checked: !! a[ key ], onChange: ( v ) => set( { [ key ]: v } ), __nextHasNoMarginBottom: true } ) ),
-				h( ToggleControl, { key: 'learnMore', label: __( '“Learn more” link', 'invoiceninja' ), help: __( 'Opens the product’s photo and whole description in a popup, without leaving the shop.', 'invoiceninja' ), checked: !! a.learnMore, onChange: ( v ) => set( { learnMore: v } ), __nextHasNoMarginBottom: true } ),
+				h( ToggleControl, { key: 'learnMore', label: __( '“Learn more” link', 'invoiceninja' ), help: __( 'Opens the product’s photo and whole description in a popup, without leaving the shop. The image, name and short description open it too.', 'invoiceninja' ), checked: !! a.learnMore, onChange: ( v ) => set( { learnMore: v } ), __nextHasNoMarginBottom: true } ),
 				buyToggle( !! a.showButton, ( v ) => set( { showButton: v } ) ),
 				quoteToggle( a.showQuote !== false, ( v ) => set( { showQuote: v } ) ),
 				h( DescriptorPicker, { value: a.descriptor, onChange: ( v ) => set( { descriptor: v } ) } ) ),

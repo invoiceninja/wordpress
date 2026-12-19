@@ -1658,19 +1658,41 @@
 
 	// ---------- "Learn more" popups (shop cards and the quote form) ----------
 
-	// Esc closes a dialog by itself, and focus returns to the button.
+	// The button opens its dialog, and on a shop card so do the image, name and description.
+	// Esc closes a dialog by itself, and focus returns to what opened it.
 	function initAbout() {
-		document.querySelectorAll( '[data-about]' ).forEach( ( button ) => {
-			const dialog = document.getElementById( button.getAttribute( 'data-about' ) );
+		const dialogs = new Set();
+		document.querySelectorAll( '[data-about]' ).forEach( ( opener ) => {
+			const dialog = document.getElementById( opener.getAttribute( 'data-about' ) );
 			if ( ! dialog || ! dialog.showModal ) {
-				button.hidden = true;
+				opener.hidden = opener.tagName === 'BUTTON'; // A link still leads to the product's page.
 				return;
 			}
-			button.addEventListener( 'click', () => {
-				if ( ! dialog.open ) {
-					dialog.showModal();
+			opener.addEventListener( 'click', ( e ) => {
+				// Ctrl or Cmd click still opens the product's page in a new tab.
+				if ( opener.tagName === 'A' && ( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
+					return;
 				}
+				// Selecting some of the description isn't a click on it.
+				if ( opener.tagName === 'P' && window.getSelection && ! window.getSelection().isCollapsed ) {
+					return;
+				}
+				e.preventDefault();
+				if ( dialog.open ) {
+					return;
+				}
+				// The image and description take no focus of their own: it returns to the name.
+				const card = opener.closest( '.invoiceninja-card' );
+				const name = card && ( opener.tagName === 'P' || opener.tabIndex < 0 ) ? card.querySelector( '.invoiceninja-card__title a' ) : null;
+				if ( name ) {
+					name.focus( { preventScroll: true } );
+				}
+				dialog.showModal();
 			} );
+			if ( dialogs.has( dialog ) ) {
+				return;
+			}
+			dialogs.add( dialog );
 			dialog.addEventListener( 'click', ( e ) => {
 				// A click on the dialog itself, not its content, is on the backdrop.
 				if ( e.target === dialog || e.target.closest( '[data-about-close]' ) ) {
