@@ -176,6 +176,14 @@ class Browser:
         return self
 
 
+def within_one_hour(seconds=60):
+    """Call before filling up an hourly limit. The plugin counts by clock hour, so the count starts
+    again at the top of the hour: with less than this left, wait for the next one first."""
+    left = 3600 - time.time() % 3600
+    if left < seconds:
+        time.sleep(left + 1)
+
+
 def wait_for_http(timeout=180):
     deadline = time.time() + timeout
     while time.time() < deadline:

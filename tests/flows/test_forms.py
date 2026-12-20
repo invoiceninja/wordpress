@@ -5,7 +5,7 @@ by dev/mu-plugins/invoiceninja-mock-forms.php."""
 import json
 import re
 
-from lib import Browser, api_calls, check, describe, option, reset_mock_log, wp, wp_eval
+from lib import Browser, api_calls, check, describe, option, reset_mock_log, within_one_hour, wp, wp_eval
 from test_v2 import admin, mails, store_ready
 
 TESTS = []
@@ -364,6 +364,7 @@ def invoice_ninja_down_queues_the_lead_and_the_retry_creates_it_once():
 
 @test
 def honeypot_and_rate_limits_stop_spam():
+    within_one_hour()
     forms_ready()
     status, r = submit(Browser(), token(), email='bot@example.com', in_leave_empty='http://spam.example')
     check(status == 200 and r['ok'], 'bots get the normal reply', r)

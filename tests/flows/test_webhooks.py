@@ -7,7 +7,7 @@ import json
 import urllib.error
 import urllib.request
 
-from lib import BASE, api_calls, check, describe, option, reset_mock_log, wp, wp_eval
+from lib import BASE, api_calls, check, describe, option, reset_mock_log, within_one_hour, wp, wp_eval
 from test_v2 import admin, checkout, connect, product_ids, meta, shopper, store_ready, sync
 
 TESTS = []
@@ -165,6 +165,7 @@ def receiver_replies_only_202_401_or_429():
         status, _, _ = send(0, body, key, query=query)
         check(status == 202, 'unknown event or no id is accepted and ignored (never 404/405/410): %r' % query, status)
     check(pending('invoiceninja_webhook_dispatch') == 1, 'the five calls for one product queued one job')
+    within_one_hour()
     clear_counters()
     for _ in range(30):
         send(51, {'id': 'P1'}, 'wrong')
