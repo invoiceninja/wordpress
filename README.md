@@ -86,7 +86,7 @@ Don't want every product on your site? In **Products**, choose **Hide from site*
 
 A product you delete or archive in Invoice Ninja comes off your site but stays in **Products** as a draft, marked with the reason, and comes back if you restore it. If you don't want to keep it there, you can move it to the trash.
 
-**Photos and video.** The product's own image in Invoice Ninja shows on the shop card. To add more, such as screenshots, upload them to the product's **Documents** in Invoice Ninja and make them public: they appear as a gallery on the product's page and in the **Learn more** popup (up to 12). For a video, put its YouTube or Vimeo address on a line of its own in the product's description.
+**Photos and video.** The product's own image in Invoice Ninja shows on the shop card. To add more, such as screenshots, upload them to the product's **Documents** in Invoice Ninja and make them public: they appear as a gallery on the product's page and in the **Learn more** popup (up to 12). Shoppers can click a photo to see it full size. For a video, put its YouTube, Vimeo or PeerTube address on a line of its own in the product's description.
 
 <p align="center"><img src="docs/images/product.png" alt="A product page with price, stock and Add to cart" width="900"></p>
 

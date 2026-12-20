@@ -1,6 +1,6 @@
 /**
  * Invoice Ninja catalog: the shop's category chips and sort menu, the product page's
- * quantity stepper and button total, and the photo thumbnails.
+ * quantity stepper and button total, and the photo thumbnails and full-size view.
  *
  * Plain JavaScript, no build step. Everything here also works without it: the filters are a
  * GET form, the quantity is a number field, and the first photo is always shown.
@@ -113,10 +113,133 @@
 
 	// ---------- Photos ----------
 
+	let viewer = null;
+
+	function button( name, label, text, onClick ) {
+		const node = document.createElement( 'button' );
+		node.type = 'button';
+		node.className = 'invoiceninja-zoom__' + name;
+		node.setAttribute( 'aria-label', label );
+		node.textContent = text;
+		node.addEventListener( 'click', onClick );
+		return node;
+	}
+
+	// One full-screen dialog for the page, over the "Learn more" popup when it's opened from
+	// there. Esc closes only this one, and focus returns to the button that opened it.
+	function makeViewer() {
+		const t = cfg.i18n || {};
+		const dialog = document.createElement( 'dialog' );
+		dialog.className = 'invoiceninja-zoom';
+		const stage = document.createElement( 'div' );
+		stage.className = 'invoiceninja-zoom__stage';
+		const picture = button( 'picture', t.actualSize || 'Actual size', '', () => {
+			if ( picture.classList.contains( 'can-zoom' ) ) {
+				setActual( ! dialog.classList.contains( 'is-actual' ) );
+			}
+		} );
+		stage.append( picture );
+		const previous = button( 'previous', t.previousPhoto || 'Previous photo', '‹', () => move( -1 ) );
+		const next = button( 'next', t.nextPhoto || 'Next photo', '›', () => move( 1 ) );
+		dialog.append( button( 'close', t.close || 'Close', '×', () => dialog.close() ), stage, previous, next );
+		document.body.append( dialog );
+
+		let items = [];
+		let index = 0;
+		let onShow = null;
+
+		// Fitted to the window, or its real size to scroll around in.
+		function setActual( on ) {
+			dialog.classList.toggle( 'is-actual', on );
+			picture.setAttribute( 'aria-pressed', on ? 'true' : 'false' );
+			if ( on ) {
+				stage.scrollLeft = ( stage.scrollWidth - stage.clientWidth ) / 2;
+				stage.scrollTop = 0;
+			}
+		}
+		function measure() {
+			const image = picture.firstChild;
+			if ( image && ! dialog.classList.contains( 'is-actual' ) ) {
+				const bigger = parseInt( items[ index ].getAttribute( 'data-width' ), 10 ) > image.clientWidth * 1.1;
+				picture.classList.toggle( 'can-zoom', bigger );
+				picture.setAttribute( 'aria-disabled', bigger ? 'false' : 'true' );
+			}
+		}
+		function paint() {
+			const item = items[ index ];
+			const width = parseInt( item.getAttribute( 'data-width' ), 10 ) || 1;
+			const height = parseInt( item.getAttribute( 'data-height' ), 10 ) || 1;
+			// A new image each time: the last one would stay, stretched, until this one loads.
+			const image = document.createElement( 'img' );
+			image.alt = item.getAttribute( 'data-alt' ) || '';
+			image.style.setProperty( '--width', width );
+			image.style.setProperty( '--ratio', width / height );
+			image.src = item.getAttribute( 'data-full' );
+			picture.replaceChildren( image );
+			dialog.setAttribute( 'aria-label', image.alt || t.photo || 'Photo' ); // The button's own label hides the alt text.
+			setActual( false );
+			measure();
+		}
+		function move( by ) {
+			index = ( index + by + items.length ) % items.length;
+			paint();
+			if ( onShow ) {
+				onShow( items[ index ] );
+			}
+		}
+
+		dialog.addEventListener( 'click', ( event ) => {
+			if ( event.target === dialog || event.target === stage ) {
+				dialog.close();
+			}
+		} );
+		dialog.addEventListener( 'keydown', ( event ) => {
+			// At its real size, the arrow keys scroll the photo.
+			if ( items.length < 2 || dialog.classList.contains( 'is-actual' ) || ( event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' ) ) {
+				return;
+			}
+			event.preventDefault();
+			const forward = ( event.key === 'ArrowRight' ) !== ( getComputedStyle( dialog ).direction === 'rtl' );
+			move( forward ? 1 : -1 );
+		} );
+		window.addEventListener( 'resize', () => dialog.open && measure() );
+
+		return ( from, photos, start, shown ) => {
+			items = photos;
+			index = start;
+			onShow = shown;
+			previous.hidden = next.hidden = photos.length < 2;
+			// The colours behind the photo on the page: a logo made for them stays readable.
+			let behind = from;
+			while ( behind && /^(transparent|rgba\(.*, 0(\.\d+)?\)|color\(.*\/.*\))$/.test( getComputedStyle( behind ).backgroundColor ) ) {
+				behind = behind.parentElement;
+			}
+			dialog.style.backgroundColor = behind ? getComputedStyle( behind ).backgroundColor : '';
+			dialog.style.color = behind ? getComputedStyle( from ).color : '';
+			dialog.showModal();
+			paint();
+		};
+	}
+
+	function initEnlarge( gallery, thumbs, show ) {
+		const enlarge = gallery.querySelector( '.invoiceninja-gallery__enlarge' );
+		if ( ! enlarge || ! window.HTMLDialogElement ) {
+			return;
+		}
+		enlarge.hidden = false;
+		enlarge.addEventListener( 'click', () => {
+			const photos = thumbs.filter( ( thumb ) => thumb.hasAttribute( 'data-full' ) );
+			const current = photos.findIndex( ( thumb ) => thumb.getAttribute( 'aria-pressed' ) === 'true' );
+			viewer = viewer || makeViewer();
+			viewer( gallery, photos.length ? photos : [ enlarge ], Math.max( 0, current ), photos.length ? show : null );
+		} );
+	}
+
 	function initGalleries() {
 		document.querySelectorAll( '[data-invoiceninja-gallery]' ).forEach( ( gallery ) => {
 			const thumbs = Array.prototype.slice.call( gallery.querySelectorAll( '.invoiceninja-gallery__thumb' ) );
 			if ( thumbs.length < 2 ) {
+				initEnlarge( gallery, [], null );
 				return;
 			}
 			const main = document.getElementById( thumbs[ 0 ].getAttribute( 'aria-controls' ) );
@@ -134,6 +257,7 @@
 				main.src = thumb.getAttribute( 'data-src' );
 				main.alt = thumb.getAttribute( 'data-alt' ) || '';
 			};
+			initEnlarge( gallery, thumbs, show );
 			thumbs.forEach( ( thumb, index ) => {
 				thumb.addEventListener( 'click', () => show( thumb ) );
 				// Arrow keys move between the photos (and show them); Home and End jump to the ends.

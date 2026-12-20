@@ -72,6 +72,13 @@ final class Store {
 	private array $extra = array();
 
 	/**
+	 * Whether a product's description is being rendered in a popup, outside its own page.
+	 *
+	 * @var bool
+	 */
+	private static bool $describing = false;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Plugin $plugin Plugin.
@@ -87,6 +94,8 @@ final class Store {
 		add_filter( 'block_categories_all', array( $this, 'category' ) );
 		add_action( 'enqueue_block_assets', array( $this, 'editorStyles' ) );
 		add_action( 'init', array( $this, 'productTemplate' ), 20 );
+		// PeerTube runs on many servers, so its addresses are known by their shape: /w/ or /videos/watch/, then a short or full UUID.
+		wp_embed_register_handler( 'invoiceninja_peertube', '#^(https?://[^/?\#\s]+)/(?:w|videos/watch)/(p/|playlist/)?([1-9A-HJ-NP-Za-km-z]{22}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/?(?:[?\#]|$)#', array( self::class, 'peertube' ) );
 		add_filter( 'the_content', array( $this, 'productContent' ), 9 );
 		add_action( 'template_redirect', array( $this, 'statusRedirect' ) );
 		add_filter( 'has_post_thumbnail', array( $this, 'productHasThumbnail' ), 10, 2 );
@@ -1152,16 +1161,19 @@ final class Store {
 		$text   = trim( wp_kses_post( strip_shortcodes( (string) get_post_field( 'post_content', $post_id ) ) ) );
 		$photos = $this->photos( $post_id );
 		$image  = count( $photos ) > 1 ? $this->gallery( $post_id, $title, true ) : '';
-		$image  = 1 === count( $photos ) ? (string) wp_get_attachment_image(
-			$photos[0],
-			'medium_large',
-			false,
-			array(
-				'class'   => 'invoiceninja-about__image',
-				'loading' => 'lazy',
-				'alt'     => '',
-			)
-		) : $image;
+		if ( 1 === count( $photos ) ) {
+			$image = (string) wp_get_attachment_image(
+				$photos[0],
+				'medium_large',
+				false,
+				array(
+					'class'   => 'invoiceninja-about__image',
+					'loading' => 'lazy',
+					'alt'     => '',
+				)
+			);
+			$image = '' === $image ? '' : '<div class="invoiceninja-about__photo" data-invoiceninja-gallery>' . $image . $this->enlarge( $photos[0], $title ) . '</div>';
+		}
 		if ( '' === $text && '' === $image ) {
 			return array( '', '' );
 		}
@@ -1186,8 +1198,34 @@ final class Store {
 		if ( ! $embed instanceof \WP_Embed || ! preg_match( '#^\s*(<p>)?\s*https?://\S+\s*(</p>)?\s*$#m', $text ) ) {
 			return wpautop( $text );
 		}
-		$html = do_shortcode( wpautop( $embed->autoembed( $text ) ) ); // WordPress plays a video file through its own shortcode.
+		self::$describing = true;
+		$html             = do_shortcode( wpautop( $embed->autoembed( $text ) ) ); // WordPress plays a video file through its own shortcode.
+		self::$describing = false;
 		return (string) preg_replace( '#<iframe (?![^>]*\sloading=)#i', '<iframe loading="lazy" ', $html );
+	}
+
+	/**
+	 * The player for a PeerTube video or playlist in a product's description. WordPress only
+	 * trusts the video sites on its own list, and shows any other in a frame too restricted for
+	 * PeerTube's player to start. This one has the permissions PeerTube's own embed code asks for.
+	 *
+	 * @param array<int, string> $found Address parts: server, playlist or not, id.
+	 * @param mixed              $attr  Size (the player fills the width instead).
+	 * @param string             $url   The whole address.
+	 * @return string|false False leaves the address to WordPress.
+	 */
+	public static function peertube( array $found, $attr, string $url ) {
+		if ( ! self::$describing && ProductSync::POST_TYPE !== get_post_type() ) {
+			return false;
+		}
+		// "Start at" and "stop at", as PeerTube's Share button adds them (90 or 1m30s).
+		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$times = array_filter(
+			array_intersect_key( $query, array_flip( array( 'start', 'stop' ) ) ),
+			static fn( $time ): bool => is_string( $time ) && 1 === preg_match( '/^[0-9hms]+$/', $time )
+		);
+		return '<iframe class="invoiceninja-video" src="' . esc_url( add_query_arg( $times, $found[1] . ( '' !== $found[2] ? '/video-playlists/embed/' : '/videos/embed/' ) . $found[3] ) ) . '"'
+			. ' title="' . esc_attr__( 'Video', 'invoiceninja' ) . '" width="560" height="315" loading="lazy" sandbox="allow-same-origin allow-scripts allow-popups allow-forms" allow="fullscreen" allowfullscreen></iframe>';
 	}
 
 	/**
@@ -1386,6 +1424,32 @@ final class Store {
 	}
 
 	/**
+	 * The button over a photo that opens it full size (store/catalog.js, which also shows the button).
+	 *
+	 * @param int    $attachment Photo.
+	 * @param string $alt        Its alt text.
+	 */
+	private function enlarge( int $attachment, string $alt ): string {
+		$full = self::fullSize( $attachment );
+		if ( '' === $full ) {
+			return '';
+		}
+		wp_enqueue_script( self::CATALOG );
+		return '<button type="button" class="invoiceninja-gallery__enlarge" aria-haspopup="dialog" aria-label="' . esc_attr__( 'Enlarge photo', 'invoiceninja' ) . '"' . $full . ' data-alt="' . esc_attr( $alt ) . '" hidden>'
+			. '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.5v6M7.5 10.5h6"/></svg></button>';
+	}
+
+	/**
+	 * Attributes with a photo's full-size address and dimensions, or '' when it has none.
+	 *
+	 * @param int $attachment Photo.
+	 */
+	private static function fullSize( int $attachment ): string {
+		$full = wp_get_attachment_image_src( $attachment, 'full' );
+		return is_array( $full ) ? ' data-full="' . esc_url( (string) $full[0] ) . '" data-width="' . (int) $full[1] . '" data-height="' . (int) $full[2] . '"' : '';
+	}
+
+	/**
 	 * The product's photos: the main one, and thumbnails that switch it (store/catalog.js).
 	 *
 	 * @param int    $post_id Post.
@@ -1422,7 +1486,7 @@ final class Store {
 					'loading'       => $popup ? 'lazy' : false,
 					'fetchpriority' => $popup ? 'auto' : 'high',
 				)
-			) . '</div>';
+			) . $this->enlarge( $photos[0], $alt( $photos[0], 1 ) ) . '</div>';
 		if ( $count > 1 ) {
 			wp_enqueue_script( self::CATALOG );
 			$html .= '<ul class="invoiceninja-gallery__thumbs" aria-label="' . esc_attr__( 'Photos', 'invoiceninja' ) . '">';
@@ -1433,7 +1497,7 @@ final class Store {
 					. ' aria-label="' . esc_attr( sprintf( __( 'Show photo %1$d of %2$d', 'invoiceninja' ), $i + 1, $count ) ) . '"'
 					. ' data-src="' . esc_url( is_array( $large ) ? (string) $large[0] : '' ) . '"'
 					. ' data-srcset="' . esc_attr( (string) wp_get_attachment_image_srcset( $attachment, 'large' ) ) . '"'
-					. ' data-alt="' . esc_attr( $alt( $attachment, $i + 1 ) ) . '">'
+					. ' data-alt="' . esc_attr( $alt( $attachment, $i + 1 ) ) . '"' . self::fullSize( $attachment ) . '>'
 					. wp_get_attachment_image(
 						$attachment,
 						'thumbnail',

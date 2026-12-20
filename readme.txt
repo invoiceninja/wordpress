@@ -53,6 +53,8 @@ This plugin connects to the Invoice Ninja API of the Invoice Ninja server you ch
 
 Emails (codes, order and payment links) are sent by your own WordPress site.
 
+If you put a video's address in a product's description, the player is loaded from that video's site (such as YouTube, Vimeo or a PeerTube server) in your visitors' browsers.
+
 == Installation ==
 
 1. Install and activate the plugin.
@@ -99,6 +101,11 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 10. The setup wizard tests the connection step by step.
 
 == Changelog ==
+
+= 2.11.0 =
+* New: click a product's photo to see it full size, on its page and in the "Learn more" popup. Arrows move between the photos, and another click shows a large one at its actual size.
+* New: PeerTube videos and playlists, from any server, play in a product's description like YouTube and Vimeo ones do.
+* Fixed: in Safari, the photo in the "Learn more" popup was narrower than the popup.
 
 = 2.10.0 =
 * New: the "Learn more" popup shows all of a product's photos, with thumbnails, instead of only the first one.

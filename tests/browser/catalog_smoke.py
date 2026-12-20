@@ -4,6 +4,7 @@ inside the Playwright image.
 Usage (from tests/flows): BROWSER=1 python3 run.py browser
 Inside the container: python catalog_smoke.py <base> <shop path> <form path>
 """
+import re
 import sys
 
 from playwright.sync_api import sync_playwright, expect
@@ -70,6 +71,51 @@ with sync_playwright() as p:
     expect(thumbs.nth(1)).to_have_attribute('aria-pressed', 'true')
     assert main.get_attribute('src') != first, first
     assert main.evaluate('e => getComputedStyle(e).objectFit') == 'contain', 'photos are cropped'
+
+    # The photo opens full size over the popup: arrows switch photos, a click shows the real size, Esc goes back
+    thumbs.evaluate_all('''all => all.forEach((thumb, i) => {
+        thumb.dataset.full = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="2400"><rect width="1080" height="2400" fill="teal"/></svg>') + '#' + i;
+        thumb.dataset.width = 1080;
+        thumb.dataset.height = 2400;
+    })''')
+    enlarge = popup.get_by_role('button', name='Enlarge photo')
+    enlarge.click()
+    zoom = page.locator('dialog.invoiceninja-zoom')
+    picture = zoom.locator('img')
+    expect(zoom).to_be_visible()
+    expect(picture).to_have_attribute('src', re.compile('#1$'))
+    expect(zoom).to_have_attribute('aria-label', re.compile('photo 2 of 2$'))
+    size, window = picture.bounding_box(), page.viewport_size
+    assert size['height'] > main.bounding_box()['height'] * 1.5 and size['y'] >= 0 and size['y'] + size['height'] <= window['height'], (size, window)
+    assert abs(size['width'] / size['height'] - 1080 / 2400) < 0.01, size
+    page.keyboard.press('ArrowRight')
+    expect(picture).to_have_attribute('src', re.compile('#0$'))
+    expect(thumbs.nth(0)).to_have_attribute('aria-pressed', 'true')
+    zoom.get_by_role('button', name='Previous photo').click()
+    expect(picture).to_have_attribute('src', re.compile('#1$'))
+    picture.click()
+    assert picture.bounding_box()['width'] == 1080, picture.bounding_box()
+    stage = zoom.locator('.invoiceninja-zoom__stage')
+    assert stage.evaluate('e => { e.scrollTop = 9999; return e.scrollTop + e.clientHeight >= 2400; }'), 'the whole photo can be scrolled to'
+    picture.click()
+    assert picture.bounding_box()['height'] < window['height']
+    page.keyboard.press('Escape')
+    expect(zoom).to_be_hidden()
+    expect(popup).to_be_visible()
+    expect(enlarge).to_be_focused()
+    enlarge.click()
+    stage.click(position={'x': 100, 'y': 20})
+    expect(zoom).to_be_hidden()
+    expect(popup).to_be_visible()
+    # On a phone it still fits, and the buttons stay on the screen
+    page.set_viewport_size({'width': 375, 'height': 700})
+    enlarge.click()
+    size = picture.bounding_box()
+    assert size['x'] >= 0 and size['x'] + size['width'] <= 375 and size['y'] + size['height'] <= 700, size
+    zoom.get_by_role('button', name='Close').click()
+    expect(popup).to_be_visible()
+    page.set_viewport_size(window)
+
     popup.evaluate('''d => new Promise((done) => {
         const frame = document.createElement('iframe');
         frame.addEventListener('load', () => { frame.contentWindow.playing = true; done(); }, {once: true});

@@ -31,6 +31,10 @@ final class Strings {
 			'browse'           => __( 'Browse the shop', 'invoiceninja' ),
 			'close'            => __( 'Close', 'invoiceninja' ),
 			'closeCart'        => __( 'Close cart', 'invoiceninja' ),
+			'photo'            => __( 'Photo', 'invoiceninja' ),
+			'previousPhoto'    => __( 'Previous photo', 'invoiceninja' ),
+			'nextPhoto'        => __( 'Next photo', 'invoiceninja' ),
+			'actualSize'       => __( 'Actual size', 'invoiceninja' ),
 			'remove'           => __( 'Remove', 'invoiceninja' ),
 			/* translators: %s: product name */
 			'removeItem'       => __( 'Remove %s', 'invoiceninja' ),
