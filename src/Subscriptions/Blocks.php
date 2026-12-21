@@ -108,10 +108,12 @@ final class Blocks {
 
 	/**
 	 * The merchant's per-plan text from the planDetails attribute: {id: {name, description,
-	 * perks}}, perks one per line (see perk()). Everything is optional and nothing has a default.
+	 * perks, button, link}}, perks one per line (see perk()). The button's own text, and a link
+	 * that takes the place of subscribing (such as a free plan's own sign-up page). Everything is
+	 * optional and nothing has a default.
 	 *
 	 * @param mixed $value Attribute.
-	 * @return array<string, array{name: string, description: string, perks: list<string>}>
+	 * @return array<string, array{name: string, description: string, perks: list<string>, button: string, link: string}>
 	 */
 	public static function details( mixed $value ): array {
 		$out = array();
@@ -131,6 +133,8 @@ final class Blocks {
 				'name'        => mb_substr( trim( sanitize_text_field( $text( 'name' ) ) ), 0, 100 ),
 				'description' => mb_substr( trim( sanitize_textarea_field( $text( 'description' ) ) ), 0, 500 ),
 				'perks'       => array_slice( $perks, 0, self::MAX_PERKS ),
+				'button'      => mb_substr( trim( sanitize_text_field( $text( 'button' ) ) ), 0, 60 ),
+				'link'        => '' !== trim( $text( 'link' ) ) ? esc_url_raw( trim( $text( 'link' ) ), array( 'http', 'https' ) ) : '',
 			);
 		}
 		return $out;
@@ -315,7 +319,7 @@ final class Blocks {
 				self::shownName( $sub, $text ),
 				$text['perks'] ?? array(),
 				$as_grid ? $this->columnHead( $sub, $trial, $featured, $text, $saves( $sub ) ) : '',
-				$as_grid ? $this->action( $sub, $label, self::shownName( $sub, $text ) ) : '',
+				$as_grid ? $this->action( $sub, $label, self::shownName( $sub, $text ), $text ) : '',
 			);
 			$columns[] = array(
 				'featured' => $featured,
@@ -343,7 +347,7 @@ final class Blocks {
 	 * The name a card shows: the merchant's, else Invoice Ninja's.
 	 *
 	 * @param array<string, mixed>                                              $sub     Subscription.
-	 * @param array{name: string, description: string, perks: list<string>}|null $details The merchant's text.
+	 * @param array{name: string, description: string, perks: list<string>, button: string, link: string}|null $details The merchant's text.
 	 */
 	private static function shownName( array $sub, ?array $details ): string {
 		return null !== $details && '' !== $details['name'] ? $details['name'] : (string) $sub['name'];
@@ -352,8 +356,8 @@ final class Blocks {
 	/**
 	 * A plan's text without its perks, for cards whose perks are in the comparison table.
 	 *
-	 * @param array{name: string, description: string, perks: list<string>}|null $details The merchant's text.
-	 * @return array{name: string, description: string, perks: list<string>}|null
+	 * @param array{name: string, description: string, perks: list<string>, button: string, link: string}|null $details The merchant's text.
+	 * @return array{name: string, description: string, perks: list<string>, button: string, link: string}|null
 	 */
 	private static function withoutPerks( ?array $details ): ?array {
 		return null === $details ? null : array( 'perks' => array() ) + $details;
@@ -466,9 +470,9 @@ final class Blocks {
 	/**
 	 * A plan's own text, falling back field by field to its pair's.
 	 *
-	 * @param array{name: string, description: string, perks: list<string>}|null $own      Its own.
-	 * @param array{name: string, description: string, perks: list<string>}|null $fallback The pair's.
-	 * @return array{name: string, description: string, perks: list<string>}|null
+	 * @param array{name: string, description: string, perks: list<string>, button: string, link: string}|null $own      Its own.
+	 * @param array{name: string, description: string, perks: list<string>, button: string, link: string}|null $fallback The pair's.
+	 * @return array{name: string, description: string, perks: list<string>, button: string, link: string}|null
 	 */
 	private static function merge( ?array $own, ?array $fallback ): ?array {
 		if ( null === $own || null === $fallback ) {
@@ -478,6 +482,8 @@ final class Blocks {
 			'name'        => '' !== $own['name'] ? $own['name'] : $fallback['name'],
 			'description' => '' !== $own['description'] ? $own['description'] : $fallback['description'],
 			'perks'       => $own['perks'] ? $own['perks'] : $fallback['perks'],
+			'button'      => '' !== $own['button'] ? $own['button'] : $fallback['button'],
+			'link'        => '' !== $own['link'] ? $own['link'] : $fallback['link'],
 		);
 	}
 
@@ -489,7 +495,7 @@ final class Blocks {
 	 * @param string                                                            $label    Button label.
 	 * @param bool                                                              $trial    Show the trial.
 	 * @param bool                                                              $featured Highlighted.
-	 * @param array{name: string, description: string, perks: list<string>}|null $details The merchant's text.
+	 * @param array{name: string, description: string, perks: list<string>, button: string, link: string}|null $details The merchant's text.
 	 * @param float                                                             $saving   What this (yearly) plan saves a year, 0 for none.
 	 */
 	private function plan( array $sub, string $label, bool $trial, bool $featured, ?array $details = null, float $saving = 0.0 ): string {
@@ -513,7 +519,7 @@ final class Blocks {
 				: '<li>' . $check . '<span>' . esc_html( $text ) . ( '' !== $note ? '<span class="invoiceninja-plan__note">' . esc_html( $note ) . '</span>' : '' ) . '</span></li>';
 		}
 		$html .= '' !== $items ? '<ul class="invoiceninja-plan__perks" role="list">' . $items . '</ul>' : '<div class="invoiceninja-plan__perks"></div>';
-		return $html . '<p class="invoiceninja-plan__action">' . $this->action( $sub, $label, $name ) . '</p>';
+		return $html . '<p class="invoiceninja-plan__action">' . $this->action( $sub, $label, $name, $details ) . '</p>';
 	}
 
 	/**
@@ -540,15 +546,18 @@ final class Blocks {
 	}
 
 	/**
-	 * A plan's Subscribe button.
+	 * A plan's Subscribe button, or the plan's own button and link.
 	 *
-	 * @param array<string, mixed> $sub   Subscription.
-	 * @param string               $label Button label, or '' for the default.
-	 * @param string               $name  The plan's shown name, for screen readers.
+	 * @param array<string, mixed>                                                                          $sub     Subscription.
+	 * @param string                                                                                        $label   Button label, or '' for the default.
+	 * @param string                                                                                        $name    The plan's shown name, for screen readers.
+	 * @param array{name: string, description: string, perks: list<string>, button: string, link: string}|null $details The merchant's text.
 	 */
-	private function action( array $sub, string $label, string $name ): string {
-		$text = '' !== $label ? $label : ( $sub['trial_enabled'] && (int) $sub['trial_days'] > 0 ? __( 'Start free trial', 'invoiceninja' ) : __( 'Subscribe', 'invoiceninja' ) );
-		return '<a class="wp-element-button invoiceninja-subscribe" rel="nofollow" href="' . esc_url( self::subscribeUrl( (string) $sub['id'] ) ) . '">' . esc_html( $text )
+	private function action( array $sub, string $label, string $name, ?array $details = null ): string {
+		$label = null !== $details && '' !== $details['button'] ? $details['button'] : $label;
+		$text  = '' !== $label ? $label : ( $sub['trial_enabled'] && (int) $sub['trial_days'] > 0 ? __( 'Start free trial', 'invoiceninja' ) : __( 'Subscribe', 'invoiceninja' ) );
+		$href  = null !== $details && '' !== $details['link'] ? $details['link'] : self::subscribeUrl( (string) $sub['id'] );
+		return '<a class="wp-element-button invoiceninja-subscribe" rel="nofollow" href="' . esc_url( $href ) . '">' . esc_html( $text )
 			/* translators: %s: plan name */
 			. '<span class="invoiceninja-sr"> ' . esc_html( sprintf( __( '(%s)', 'invoiceninja' ), $name ) ) . '</span></a>';
 	}
@@ -559,7 +568,7 @@ final class Blocks {
 	 * @param array<string, mixed>                                              $sub      Subscription.
 	 * @param bool                                                              $trial    Show the trial.
 	 * @param bool                                                              $featured Highlighted.
-	 * @param array{name: string, description: string, perks: list<string>}|null $details The merchant's text.
+	 * @param array{name: string, description: string, perks: list<string>, button: string, link: string}|null $details The merchant's text.
 	 * @param float                                                             $saving   What this (yearly) plan saves a year, 0 for none.
 	 */
 	private function columnHead( array $sub, bool $trial, bool $featured, ?array $details, float $saving ): string {

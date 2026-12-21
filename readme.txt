@@ -102,6 +102,11 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.12.0 =
+* New: Account block: put the tabs in your own order, write your own text for tabs with nothing in them yet (with links), and turn off the Sign out link.
+* New: Pricing Table: each plan can have its own button text, and a link that takes the place of subscribing, such as your own sign-up page for a free plan.
+* New: product photos whose file names start with a number (1-logo.png, 2-screenshot.png) come first, in that order.
+
 = 2.11.0 =
 * New: click a product's photo to see it full size, on its page and in the "Learn more" popup. Arrows move between the photos, and another click shows a large one at its actual size.
 * New: PeerTube videos and playlists, from any server, play in a product's description like YouTube and Vimeo ones do.

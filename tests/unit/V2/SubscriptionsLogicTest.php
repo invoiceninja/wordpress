@@ -100,7 +100,7 @@ class SubscriptionsLogicTest extends TestCase
             'bad id!' => [ 'name' => 'x' ],
             'SUBT'    => 'not an array',
         ] );
-        $this->assertSame( [ 'SUBM' => [ 'name' => 'Pro', 'description' => 'For regulars.', 'perks' => [ 'First pick', '15% off' ] ] ], $details );
+        $this->assertSame( [ 'SUBM' => [ 'name' => 'Pro', 'description' => 'For regulars.', 'perks' => [ 'First pick', '15% off' ], 'button' => '', 'link' => '' ] ], $details );
     }
 
     public function testYearlySavingsComeFromThePairedPrices()

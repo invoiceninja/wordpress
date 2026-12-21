@@ -1,6 +1,7 @@
 """End-to-end flows for M3: verified emails, the Account block, verified redirects, Pay Invoice, privacy."""
 
 import json
+import re
 
 from lib import Browser, api_calls, check, describe, reset_mock_log, wp, wp_eval
 from test_v2 import admin, checkout, last_code, mails, shopper, store_ready
@@ -315,4 +316,14 @@ def account_empty_quotes_link_the_quote_page_and_block_options():
     html = wp_eval("echo InvoiceNinja\\Plugin::instance()->module('portal')->account->render(array('balance' => false, 'tabs' => 'invoices, payments'));")
     check('data-balance="0"' in html and 'data-tabs="invoices,payments"' in html, 'the panel can be turned off; shortcode tabs as a list', html[:300])
     html = wp_eval("echo do_blocks('<!-- wp:invoiceninja/account /-->');")
-    check('data-balance="1"' in html, 'the panel is on by default', html[:300])
+    check('data-balance="1"' in html and 'data-signout' not in html and '<template' not in html, 'the panel and Sign out are on by default, with the usual empty text', html[:300])
+    # The site's own order, its own words for empty tabs, and no Sign out
+    own = json.dumps({'tabs': ['subscriptions', 'invoices', 'nope', 'subscriptions'], 'signOut': False,
+                      'emptyText': {'subscriptions': 'Join us: https://plans.test/join\n\n<a href="/plans" onclick="x()">See the <b>plans</b></a><script>bad()</script>', 'quotes': 'Not shown'}})
+    html = wp_eval("echo do_blocks('<!-- wp:invoiceninja/account %s /-->');" % own.replace("'", "\\'"))
+    check('data-tabs="subscriptions,invoices"' in html and 'data-signout="0"' in html, 'tabs in the chosen order, unknown and repeated ones left out; Sign out off', html[:600])
+    template = re.search(r'<template data-empty="subscriptions">(.*?)</template>', html, re.S)
+    check(template and '<a href="https://plans.test/join"' in template.group(1) and '<a href="/plans">See the <b>plans</b></a>' in template.group(1)
+          and 'onclick' not in html and '<script>' not in html and 'Not shown' not in html, 'empty-tab text: links kept, anything else removed, only for tabs shown', html[:1200])
+    html = wp_eval("echo do_shortcode('[invoiceninja_account tabs=\"payments,credits\" sign_out=\"0\" empty_credits=\"None yet\"]');")
+    check('data-tabs="payments,credits"' in html and 'data-signout="0"' in html and '<template data-empty="credits"><p>None yet</p></template>' in html, 'the same from a shortcode', html[:600])

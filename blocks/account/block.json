@@ -39,6 +39,14 @@
 			"type": "boolean",
 			"default": true
 		},
+		"signOut": {
+			"type": "boolean",
+			"default": true
+		},
+		"emptyText": {
+			"type": "object",
+			"default": {}
+		},
 		"label": {
 			"type": "string",
 			"default": ""

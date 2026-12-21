@@ -114,6 +114,22 @@
 							rows: 4,
 							onChange: ( v ) => change( 'perks', v ),
 							__nextHasNoMarginBottom: true,
+						} ),
+						h( TextControl, {
+							label: __( 'Button text', 'invoiceninja' ),
+							help: __( 'Leave empty to use the block’s button text.', 'invoiceninja' ),
+							value: d.button || '',
+							onChange: ( v ) => change( 'button', v ),
+							__nextHasNoMarginBottom: true,
+						} ),
+						h( TextControl, {
+							label: __( 'Button link', 'invoiceninja' ),
+							help: __( 'Leave empty to subscribe through Invoice Ninja. Or send people somewhere else instead, such as your own sign-up page for a free plan.', 'invoiceninja' ),
+							type: 'url',
+							placeholder: 'https://',
+							value: d.link || '',
+							onChange: ( v ) => change( 'link', v ),
+							__nextHasNoMarginBottom: true,
 						} ) );
 				} ) ) : null,
 			h( PanelBody, { key: 'look', title: __( 'Settings', 'invoiceninja' ), initialOpen: false },

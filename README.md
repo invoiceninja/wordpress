@@ -86,7 +86,7 @@ Don't want every product on your site? In **Products**, choose **Hide from site*
 
 A product you delete or archive in Invoice Ninja comes off your site but stays in **Products** as a draft, marked with the reason, and comes back if you restore it. If you don't want to keep it there, you can move it to the trash.
 
-**Photos and video.** The product's own image in Invoice Ninja shows on the shop card. To add more, such as screenshots, upload them to the product's **Documents** in Invoice Ninja and make them public: they appear as a gallery on the product's page and in the **Learn more** popup (up to 12). Shoppers can click a photo to see it full size. For a video, put its YouTube, Vimeo or PeerTube address on a line of its own in the product's description.
+**Photos and video.** The product's own image in Invoice Ninja shows on the shop card. To add more, such as screenshots, upload them to the product's **Documents** in Invoice Ninja and make them public: they appear as a gallery on the product's page and in the **Learn more** popup (up to 12). Shoppers can click a photo to see it full size. Photos whose file name starts with a number (`1-logo.png`, `2-screenshot.png`) come first, in that order. For a video, put its YouTube, Vimeo or PeerTube address on a line of its own in the product's description.
 
 <p align="center"><img src="docs/images/product.png" alt="A product page with price, stock and Add to cart" width="900"></p>
 
@@ -214,6 +214,7 @@ Turn on **Customer account**. Then go to **Settings → Customers → Create the
 
 - **Confirmed emails only.** The first time, customers confirm their email with a 6-digit code. Until then, no invoices or links are shown.
 - **Links stay private.** Portal and payment links are never written into your pages. Each link goes through your site, which checks the visitor first, so cached pages can't leak them.
+- **Your own tabs and words.** In the block's settings, tick the tabs to show and move them up or down; the first one opens first. Under **Text for empty tabs**, write what customers see when a tab has nothing in it yet, such as a link to your plans under Subscriptions. **Sign out link** can be turned off, for example when people sign in through another site. As a shortcode: `[invoiceninja_account tabs="subscriptions,invoices" sign_out="0" empty_subscriptions="See our plans: https://example.com/plans"]`.
 - **Portal Link.** The Portal Link block (or `[invoiceninja_client_portal_url]` for menus and page builders) opens the customer's Invoice Ninja billing portal, as a link or a button.
 
 **Settings → Customers** decides when WordPress users become Invoice Ninja clients:
@@ -265,7 +266,7 @@ Turn on **Subscriptions** to sell the subscriptions you set up in Invoice Ninja.
 
 <p align="center"><img src="docs/images/pricing-table.png" alt="A pricing table with a monthly and yearly toggle" width="900"></p>
 
-- **Pricing Table:** your plans side by side, with a monthly/yearly switch when you pair plans. Show what each plan includes in its card, in a comparison table below the plans, or in one table with the plans across the top. In **What's included**, a line starting with `# ` (a # and a space) is a section heading, and `Perk | note` adds a smaller line under the perk.
+- **Pricing Table:** your plans side by side, with a monthly/yearly switch when you pair plans. Show what each plan includes in its card, in a comparison table below the plans, or in one table with the plans across the top. In **What's included**, a line starting with `# ` (a # and a space) is a section heading, and `Perk | note` adds a smaller line under the perk. Each plan can also have its own **Button text**, and a **Button link** that sends people somewhere else instead of subscribing, such as your own sign-up page for a free plan.
 - **Subscribe Button:** a single plan anywhere.
 - **Hide plans you don't sell here:** in **Settings → Subscriptions**, **Hide from this site** leaves a plan out of the blocks and the block editor. It stays in Invoice Ninja, and customers who have it still see it in their account.
 - **Buying:**

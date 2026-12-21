@@ -15,7 +15,7 @@
 	const { createElement: h, Fragment, useEffect, useState } = wp.element;
 	const { __, sprintf } = wp.i18n;
 	const { InspectorControls, MediaUpload, MediaUploadCheck, useBlockProps } = wp.blockEditor;
-	const { Button, CheckboxControl, PanelBody, ToggleControl, RangeControl, SelectControl, TextControl, Spinner, Placeholder } = wp.components;
+	const { Button, CheckboxControl, PanelBody, ToggleControl, RangeControl, SelectControl, TextControl, TextareaControl, Spinner, Placeholder } = wp.components;
 	// How ordering works on this site, and whether products have a page to request a quote on.
 	const shop = Object.assign( { mode: 'cart', quote: false, urls: {} }, window.invoiceNinjaBlocksStore );
 	const buyLabel = shop.mode === 'buy_now' ? __( 'Buy now', 'invoiceninja' ) : __( 'Add to cart', 'invoiceninja' );
@@ -259,11 +259,48 @@
 			], onChange: ( v ) => set( { style: v } ), __nextHasNoMarginBottom: true } ) : null,
 			a.mode !== 'link' ? h( ToggleControl, { label: __( 'Balance due panel', 'invoiceninja' ), help: __( 'What the unpaid invoices add up to, with a Pay button.', 'invoiceninja' ), checked: a.balance !== false, onChange: ( v ) => set( { balance: v } ), __nextHasNoMarginBottom: true } ) : null,
 			a.mode !== 'link' ? h( ToggleControl, { label: __( 'Billing portal button', 'invoiceninja' ), help: __( 'Opens Invoice Ninja’s client portal. Changing or cancelling a plan still opens it.', 'invoiceninja' ), checked: a.portalButton !== false, onChange: ( v ) => set( { portalButton: v } ), __nextHasNoMarginBottom: true } ) : null,
-			a.mode !== 'link' ? [ [ 'invoices', __( 'Invoices', 'invoiceninja' ) ], [ 'quotes', __( 'Quotes', 'invoiceninja' ) ], [ 'payments', __( 'Payments', 'invoiceninja' ) ], [ 'credits', __( 'Credits', 'invoiceninja' ) ], [ 'subscriptions', __( 'Subscriptions', 'invoiceninja' ) ] ].map( ( [ key, label ] ) => h( ToggleControl, {
-				key, label, checked: ( a.tabs || [] ).includes( key ), __nextHasNoMarginBottom: true,
-				onChange: ( on ) => set( { tabs: on ? ( a.tabs || [] ).concat( [ key ] ) : ( a.tabs || [] ).filter( ( x ) => x !== key ) } ),
-			} ) ) : null ),
+			a.mode !== 'link' ? h( ToggleControl, { label: __( 'Sign out link', 'invoiceninja' ), help: __( 'Beside the customer’s email. Turn it off when people sign in through another site, such as your community.', 'invoiceninja' ), checked: a.signOut !== false, onChange: ( v ) => set( { signOut: v } ), __nextHasNoMarginBottom: true } ) : null,
+			a.mode !== 'link' ? accountTabs( a, set ) : null ),
+		a.mode !== 'link' ? h( PanelBody, { key: 'empty', title: __( 'Text for empty tabs', 'invoiceninja' ), initialOpen: false },
+			h( 'p', { className: 'components-base-control__help' }, __( 'Optional. Shown under a tab’s “No … yet” when the customer has none, instead of the usual line. A web address becomes a link, or write <a href="/plans">See our plans</a>.', 'invoiceninja' ) ),
+			accountTabList( a ).filter( ( key ) => ( a.tabs || [] ).includes( key ) ).map( ( key ) => h( TextareaControl, {
+				key, label: accountTabNames()[ key ], rows: 2, value: ( a.emptyText || {} )[ key ] || '', __nextHasNoMarginBottom: true,
+				onChange: ( v ) => set( { emptyText: Object.assign( {}, a.emptyText || {}, { [ key ]: v } ) } ),
+			} ) ) ) : null,
 	];
+
+	const accountTabNames = () => ( { invoices: __( 'Invoices', 'invoiceninja' ), quotes: __( 'Quotes', 'invoiceninja' ), payments: __( 'Payments', 'invoiceninja' ), credits: __( 'Credits', 'invoiceninja' ), subscriptions: __( 'Subscriptions', 'invoiceninja' ) } );
+
+	// The ticked tabs in the order they show, then the others.
+	const accountTabList = ( a ) => {
+		const all = Object.keys( accountTabNames() );
+		const on = ( a.tabs || [] ).filter( ( key, i, list ) => all.includes( key ) && list.indexOf( key ) === i );
+		return on.concat( all.filter( ( key ) => ! on.includes( key ) ) );
+	};
+
+	// The Account's tabs: ticked ones show, in this order (the first opens first).
+	function accountTabs( a, set ) {
+		const names = accountTabNames();
+		const on = accountTabList( a ).filter( ( key ) => ( a.tabs || [] ).includes( key ) );
+		const move = ( i, by ) => {
+			const next = on.slice();
+			next.splice( i + by, 0, next.splice( i, 1 )[ 0 ] );
+			set( { tabs: next } );
+		};
+		return h( 'fieldset', { key: 'tabs', style: { display: 'grid', gap: '8px', marginBottom: '16px' } },
+			h( 'legend', { style: { marginBottom: '8px' } }, __( 'Tabs', 'invoiceninja' ) ),
+			h( 'p', { className: 'components-base-control__help', style: { margin: 0 } }, __( 'Shown in this order. The first one opens first.', 'invoiceninja' ) ),
+			accountTabList( a ).map( ( key ) => {
+				const i = on.indexOf( key );
+				return h( 'div', { key, style: { display: 'flex', alignItems: 'center', gap: '4px' } },
+					h( 'div', { style: { flex: '1 1 auto' } }, h( CheckboxControl, { label: names[ key ], checked: i >= 0, __nextHasNoMarginBottom: true,
+						onChange: ( v ) => set( { tabs: v ? on.concat( [ key ] ) : on.filter( ( x ) => x !== key ) } ) } ) ),
+					/* translators: %s: tab name */
+					i >= 0 ? h( Button, { size: 'small', icon: 'arrow-up-alt2', label: sprintf( __( 'Move %s up', 'invoiceninja' ), names[ key ] ), disabled: i === 0, onClick: () => move( i, -1 ) } ) : null,
+					/* translators: %s: tab name */
+					i >= 0 ? h( Button, { size: 'small', icon: 'arrow-down-alt2', label: sprintf( __( 'Move %s down', 'invoiceninja' ), names[ key ] ), disabled: i === on.length - 1, onClick: () => move( i, 1 ) } ) : null );
+			} ) );
+	}
 
 	// Blocks whose preview depends on the shopper (cart, order): a static placeholder.
 	const placeholders = {

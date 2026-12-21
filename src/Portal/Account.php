@@ -96,7 +96,7 @@ final class Account {
 	/**
 	 * Account block, or its Portal Link variation.
 	 *
-	 * @param array<string, mixed> $a mode (account or link), label, style (link or button), class, tabs, balance, portalButton.
+	 * @param array<string, mixed> $a mode (account or link), label, style (link or button), class, tabs (in the order shown), balance, portalButton, signOut, emptyText ({tab: text}, or empty_invoices and so on in a shortcode).
 	 */
 	public function render( array $a ): string {
 		$mode = (string) ( $a['mode'] ?? 'account' );
@@ -112,10 +112,8 @@ final class Account {
 		$this->plugin->store->enqueue();
 		wp_enqueue_script( 'invoiceninja-portal' );
 		wp_enqueue_style( 'invoiceninja-portal' );
-		// A block passes a list; a shortcode a comma-separated string (tabs="invoices,payments").
-		$wanted = $a['tabs'] ?? self::TABS;
-		$wanted = is_string( $wanted ) ? explode( ',', $wanted ) : (array) $wanted;
-		$tabs   = array_values( array_intersect( self::TABS, array_map( static fn( $tab ): string => trim( (string) $tab ), $wanted ) ) );
+		$tabs = self::tabs( $a['tabs'] ?? self::TABS );
+		$tabs = $tabs ? $tabs : self::TABS;
 		// The Balance due panel is on unless turned off (balance: false, or balance="0" in a shortcode).
 		$balance = self::on( $a['balance'] ?? true );
 		// Likewise the Billing portal button (portalButton: false, or portal_button="0").
@@ -123,9 +121,55 @@ final class Account {
 		// Where to go once the email is confirmed (e.g. back to a product), on this site only.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a link; nothing changes.
 		$back = ConfirmEmail::back( (string) ( $a['return'] ?? ( isset( $_GET['invoiceninja_return'] ) && is_string( $_GET['invoiceninja_return'] ) ? esc_url_raw( wp_unslash( $_GET['invoiceninja_return'] ) ) : '' ) ) );
-		return '<div class="invoiceninja-account" data-invoiceninja-account data-tabs="' . esc_attr( implode( ',', $tabs ? $tabs : self::TABS ) ) . '" data-balance="' . ( $balance ? '1' : '0' ) . '" data-portal="' . ( $portal ? '1' : '0' ) . '"' . ( '' !== $back ? ' data-return="' . esc_url( $back ) . '"' : '' ) . ' data-invoiceninja-store>'
-			. '<noscript><p>' . esc_html__( 'Your account needs JavaScript.', 'invoiceninja' ) . '</p></noscript>'
+		// The Sign out link beside the email (signOut: false, or sign_out="0").
+		$sign_out = self::on( $a['signOut'] ?? ( $a['sign_out'] ?? true ) );
+		// The site's own words for a tab with nothing in it yet, read by portal.js.
+		$own   = is_array( $a['emptyText'] ?? null ) ? $a['emptyText'] : array();
+		$empty = '';
+		foreach ( $tabs as $tab ) {
+			$text   = $own[ $tab ] ?? ( $a[ 'empty' . ucfirst( $tab ) ] ?? '' ); // empty_credits="…" in a shortcode.
+			$html   = self::emptyText( is_scalar( $text ) ? (string) $text : '' );
+			$empty .= '' !== $html ? '<template data-empty="' . esc_attr( $tab ) . '">' . $html . '</template>' : '';
+		}
+		return '<div class="invoiceninja-account" data-invoiceninja-account data-tabs="' . esc_attr( implode( ',', $tabs ) ) . '" data-balance="' . ( $balance ? '1' : '0' ) . '" data-portal="' . ( $portal ? '1' : '0' ) . '"' . ( $sign_out ? '' : ' data-signout="0"' ) . ( '' !== $back ? ' data-return="' . esc_url( $back ) . '"' : '' ) . ' data-invoiceninja-store>'
+			. $empty . '<noscript><p>' . esc_html__( 'Your account needs JavaScript.', 'invoiceninja' ) . '</p></noscript>'
 			. '<p class="invoiceninja-loading">' . esc_html__( 'Loading your account…', 'invoiceninja' ) . '</p></div>';
+	}
+
+	/**
+	 * The tabs to show, in the order given: a list from a block, or "subscriptions,invoices" from a
+	 * shortcode. Unknown and repeated ones are left out.
+	 *
+	 * @param mixed $wanted Tabs.
+	 * @return list<string>
+	 */
+	public static function tabs( mixed $wanted ): array {
+		$wanted = is_string( $wanted ) ? explode( ',', $wanted ) : (array) $wanted;
+		$wanted = array_map( static fn( $tab ): string => is_scalar( $tab ) ? trim( (string) $tab ) : '', $wanted );
+		return array_values( array_unique( array_intersect( $wanted, self::TABS ) ) );
+	}
+
+	/**
+	 * A tab's own text for when it's empty, as safe HTML: paragraphs, links (a web address on its
+	 * own becomes one), bold and italics. '' for none.
+	 *
+	 * @param string $text The site's text.
+	 */
+	public static function emptyText( string $text ): string {
+		$text = trim( mb_substr( $text, 0, 2000 ) );
+		if ( '' === $text ) {
+			return '';
+		}
+		$allowed = array(
+			'a'      => array( 'href' => true ),
+			'strong' => array(),
+			'b'      => array(),
+			'em'     => array(),
+			'i'      => array(),
+			'br'     => array(),
+			'p'      => array(),
+		);
+		return trim( wp_kses( make_clickable( wpautop( wp_kses( $text, $allowed ) ) ), $allowed ) );
 	}
 
 	/**

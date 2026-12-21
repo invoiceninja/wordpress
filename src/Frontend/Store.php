@@ -1242,7 +1242,9 @@ final class Store {
 	}
 
 	/**
-	 * The product's photos: its featured image, then the photos synced from its documents.
+	 * The product's photos: its featured image, then the photos synced from its documents. Those
+	 * whose file name starts with a number (1-logo.png, 2-screenshot.png) come first, in that
+	 * order, since documents can't be put in order in Invoice Ninja.
 	 *
 	 * @param int  $post_id    Post.
 	 * @param bool $first_only Only the first one (a card's image).
@@ -1263,16 +1265,18 @@ final class Store {
 			// One query for them all rather than a few each: a shop with popups shows every product's photos.
 			_prime_post_caches( array_filter( array_map( 'intval', array_column( $gallery, 'attachment' ) ) ), false, true );
 		}
+		$found = array();
 		foreach ( $gallery as $row ) {
 			$attachment = is_array( $row ) ? (int) ( $row['attachment'] ?? 0 ) : 0;
 			if ( $attachment > 0 && ! in_array( $attachment, $ids, true ) && 'attachment' === get_post_type( $attachment ) ) {
-				$ids[] = $attachment;
-				if ( $first_only ) {
-					break;
-				}
+				$found[] = $attachment;
 			}
 		}
-		return $ids;
+		// The title is the document's name without its extension. PHP's sort keeps equal ones in place.
+		$number = static fn( int $attachment ): ?int => 1 === preg_match( '/^\s*(\d+)/', (string) get_post_field( 'post_title', $attachment ), $m ) ? (int) $m[1] : null;
+		usort( $found, static fn( int $a, int $b ): int => array( null === $number( $a ), (int) $number( $a ) ) <=> array( null === $number( $b ), (int) $number( $b ) ) );
+		$ids    = array_merge( $ids, $found );
+		return $first_only ? array_slice( $ids, 0, 1 ) : $ids;
 	}
 
 	/**

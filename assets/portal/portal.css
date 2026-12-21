@@ -148,6 +148,7 @@
 .invoiceninja-empty { padding: 2.5rem 1rem; text-align: center; }
 .invoiceninja-empty p { margin: 0.25rem 0 0; }
 .invoiceninja-empty .invoiceninja-empty__title { margin: 0; font-weight: 600; }
+.invoiceninja-empty__text { max-inline-size: 40rem; margin-inline: auto; }
 
 /* Touch: every control at least 44 px tall. */
 @media (pointer: coarse) {

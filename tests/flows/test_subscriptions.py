@@ -178,6 +178,16 @@ def pricing_table_and_subscribe_button_render():
         check(text in html, 'each column is headed by its plan: %r' % text, html[:6000])
     check(re.search(r'<tfoot>.*s=SUBM.*s=SUBY.*</tfoot>', html, re.S), 'the Subscribe buttons are the last row, for both periods', html[-4000:])
     wp('post', 'delete', pid7, '--force')
+
+    # A plan's own button: its text, and a link instead of subscribing (a free plan's own sign-up page)
+    for layout in ('cards', 'plans'):
+        own = json.dumps({'ids': 'SUBT,SUBM', 'yearly': 'SUBM:SUBY', 'perksLayout': layout, 'buttonLabel': 'Join', 'planDetails': {
+            'SUBT': {'button': 'Join free', 'link': 'https://community.test/signup'}, 'SUBM': {'link': 'javascript:alert(1)'}}})
+        url, pid8 = page('<!-- wp:invoiceninja/pricing-table %s /-->' % own)
+        _, _, html = Browser().get(url)
+        check(re.search(r'href="https://community.test/signup">Join free<', html) and 's=SUBT' not in html, '%s: the plan\'s own text and link' % layout, html[-5000:])
+        check('javascript:alert' not in html and re.search(r's=SUBM[^"]*">Join<', html) and re.search(r's=SUBY[^"]*">Join<', html), '%s: other plans subscribe as usual, with the block\'s text' % layout, html[-5000:])
+        wp('post', 'delete', pid8, '--force')
     wp_eval("update_option('in_mock_subscription_fields', array('SUBY' => array('price' => 105)));")
     b.api('POST', '/admin/subscriptions/sync')
     _, _, html = Browser().get(texts)

@@ -84,6 +84,11 @@
 
 	function initAccount( root ) {
 		const wanted = ( root.getAttribute( 'data-tabs' ) || '' ).split( ',' ).filter( Boolean );
+		// The site's own text for empty tabs, kept before the first paint clears them out.
+		const own = {};
+		root.querySelectorAll( 'template[data-empty]' ).forEach( ( node ) => {
+			own[ node.getAttribute( 'data-empty' ) ] = node.content;
+		} );
 		// Set by the server to a page on this site only (e.g. the product the customer wanted).
 		const back = root.getAttribute( 'data-return' ) || '';
 		const params = new URLSearchParams( window.location.search );
@@ -243,7 +248,8 @@
 			}[ tab ] || [ t.nothingTab, '' ];
 			return el( 'div', { class: 'invoiceninja-empty' },
 				el( 'p', { class: 'invoiceninja-empty__title', text: words[ 0 ] } ),
-				words[ 1 ] ? el( 'p', { class: 'invoiceninja-muted', text: words[ 1 ] } ) : null,
+				own[ tab ] ? el( 'div', { class: 'invoiceninja-empty__text' }, own[ tab ].cloneNode( true ) ) : null,
+				! own[ tab ] && words[ 1 ] ? el( 'p', { class: 'invoiceninja-muted', text: words[ 1 ] } ) : null,
 				tab === 'quotes' && r.requestUrl ? el( 'p', null, el( 'a', { href: r.requestUrl, text: t.requestQuote } ) ) : null );
 		};
 
@@ -267,7 +273,7 @@
 		const header = ( me, linked ) => el( 'div', { class: 'invoiceninja-account__head' },
 			me.email ? el( 'p', { class: 'invoiceninja-account__who' },
 				fmt( t.signedInAs, me.email ),
-				me.logoutUrl ? [ ' ', el( 'a', { href: me.logoutUrl, text: t.signOut } ) ] : null ) : null,
+				me.logoutUrl && root.getAttribute( 'data-signout' ) !== '0' ? [ ' ', el( 'a', { href: me.logoutUrl, text: t.signOut } ) ] : null ) : null,
 			linked && root.getAttribute( 'data-portal' ) !== '0' ? el( 'a', { class: 'wp-element-button invoiceninja-account__portal', href: me.portalUrl, target: '_blank', rel: 'noopener' },
 				t.billingPortal, el( 'span', { 'aria-hidden': 'true', text: ' ↗' } ), sr( ' ' + t.opensNewTab ) ) : null );
 

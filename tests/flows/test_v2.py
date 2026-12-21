@@ -1727,6 +1727,17 @@ def product_tags_photos_filters_and_the_product_page():
         wp_eval("wp_update_post(array('ID' => %s, 'post_content' => 'Widget description'));" % widget)
         check('<iframe loading="lazy" src="https://www.youtube.com/embed/abc">' in video and '<p>More</p>' in video, 'a video address on its own line becomes a player', video[:4000])
         # PeerTube: any server, in the popup and on the product's page, but not in the site's other content
+        # Photos named with a number come first, in that order (the title is the document's name)
+        titles = lambda names: wp_eval("foreach (%s as $id => $t) { wp_update_post(array('ID' => $id, 'post_title' => $t)); } clean_post_cache(%s);" % (
+            'array(' + ','.join("%d => '%s'" % (p['attachment'], n) for p, n in zip(photos, names)) + ')', widget))
+        shown = lambda: re.findall(r'data-full="[^"]*?-(d\d)[.-]', wp_eval("echo do_shortcode('[invoiceninja_product product_id=\"P1\" show=\"gallery\"]');"))
+        try:
+            titles(('Screenshot', '1-logo'))
+            check(shown()[-2:] == ['d5', 'd1'], 'a numbered photo comes first', shown())
+            titles(('10-b', '9-a'))
+            check(shown()[-2:] == ['d5', 'd1'], 'numbers, not letters: 9 before 10', shown())
+        finally:
+            titles(('D1', 'D5'))
         check(popup.count(' data-full="http') == 3 and re.search(r'gallery__enlarge"[^>]* data-width="[1-9]\d*" data-height="[1-9]\d*"[^>]* hidden>', popup), 'every photo has its full size, and the button waits for the script', popup)
         tube = 'https://tube.test/w/wx2iLhD3pTipbKFJKLyx5t?start=1m5s&x=1'
         player = 'src="https://tube.test/videos/embed/wx2iLhD3pTipbKFJKLyx5t?start=1m5s"'
