@@ -83,7 +83,7 @@ final class ImageSideloader {
 			// A blip: sync only queues an image when its product changes, so without another try
 			// the product would stay without it. Not after the last one, which would email the admins.
 			if ( ( 0 === $status || 408 === $status || 429 === $status || $status >= 500 ) && null !== RetryPolicy::delay( $attempt ) ) {
-				throw new ApiException( ErrorKind::Transport, sprintf( 'product image for post %d (%s)', $post_id, is_wp_error( $result ) ? $result->get_error_message() : (string) $status ) );
+				throw new ApiException( ErrorKind::Transport, sprintf( 'product image for post %d (%s)', $post_id, is_wp_error( $result ) ? $result->get_error_message() : (string) $status ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- internal API error; logged, and escaped where shown.
 			}
 			$this->plugin->logger->warning( 'sync', sprintf( "A product image couldn't be downloaded (post %d)", $post_id ), array( 'url' => $url ) );
 			return;
