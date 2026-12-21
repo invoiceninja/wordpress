@@ -77,6 +77,11 @@ final class ProductSync {
 	public const GALLERY_META = '_invoiceninja_gallery';
 
 	/**
+	 * Post meta: the address of the image the product should have.
+	 */
+	public const IMAGE_WANT = '_invoiceninja_image_want';
+
+	/**
 	 * Hook of the job that downloads a product's gallery images.
 	 */
 	public const GALLERY_HOOK = 'invoiceninja_sideload_gallery';
@@ -988,6 +993,9 @@ final class ProductSync {
 	 */
 	private function maybeQueueImage( int $post_id, string $url ): void {
 		$known = get_post_meta( $post_id, '_invoiceninja_image_url', true );
+		if ( (string) get_post_meta( $post_id, self::IMAGE_WANT, true ) !== $url ) {
+			update_post_meta( $post_id, self::IMAGE_WANT, $url ); // A retry for an earlier image stops.
+		}
 		if ( (string) $known === $url ) {
 			return;
 		}

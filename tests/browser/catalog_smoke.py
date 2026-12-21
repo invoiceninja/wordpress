@@ -118,6 +118,7 @@ with sync_playwright() as p:
 
     popup.evaluate('''d => new Promise((done) => {
         const frame = document.createElement('iframe');
+        frame.loading = 'lazy'; // As the players are: a lazy frame ignores its address while the popup is closed.
         frame.addEventListener('load', () => { frame.contentWindow.playing = true; done(); }, {once: true});
         frame.src = '/wp-includes/images/blank.gif';
         d.querySelector('.invoiceninja-about__text').append(frame);

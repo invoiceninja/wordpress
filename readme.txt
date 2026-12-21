@@ -102,6 +102,11 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.13.0 =
+* New: the "Learn more" popup can show a product's own image last, so it opens on a screenshot instead of the logo (in the Products block and the Quote Request Form).
+* Fixed: a video kept playing after its "Learn more" popup was closed.
+* Fixed: a product's image was left out for good if its download failed once, or if its server didn't say it was an image.
+
 = 2.12.0 =
 * New: Account block: put the tabs in your own order, write your own text for tabs with nothing in them yet (with links), and turn off the Sign out link.
 * New: Pricing Table: each plan can have its own button text, and a link that takes the place of subscribing, such as your own sign-up page for a free plan.

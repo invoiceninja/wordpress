@@ -9,7 +9,10 @@ declare(strict_types=1);
 
 namespace InvoiceNinja\Catalog;
 
+use InvoiceNinja\Api\ApiException;
 use InvoiceNinja\Api\BaseUrl;
+use InvoiceNinja\Api\ErrorKind;
+use InvoiceNinja\Core\RetryPolicy;
 use InvoiceNinja\Plugin;
 
 /**
@@ -35,12 +38,17 @@ final class ImageSideloader {
 	 * Job handler.
 	 *
 	 * @param array<string, mixed> $payload {post_id, url}.
+	 * @param int                  $attempt Attempt number.
+	 * @throws ApiException The image's server couldn't be reached or had an error: tried again later.
 	 */
-	public function handle( array $payload ): void {
+	public function handle( array $payload, int $attempt = 1 ): void {
 		$post_id = (int) ( $payload['post_id'] ?? 0 );
 		$url     = esc_url_raw( (string) ( $payload['url'] ?? '' ) );
 		if ( $post_id <= 0 || ! get_post( $post_id ) ) {
 			return;
+		}
+		if ( metadata_exists( 'post', $post_id, ProductSync::IMAGE_WANT ) && get_post_meta( $post_id, ProductSync::IMAGE_WANT, true ) !== $url ) {
+			return; // The image changed again since this job was queued.
 		}
 		if ( '' === $url ) {
 			$this->removeOwnImage( $post_id );
@@ -70,25 +78,29 @@ final class ImageSideloader {
 				)
 			);
 		}
-		if ( is_wp_error( $result ) || 200 !== (int) wp_remote_retrieve_response_code( $result ) ) {
+		$status = is_wp_error( $result ) ? 0 : (int) wp_remote_retrieve_response_code( $result );
+		if ( 200 !== $status ) {
+			// A blip: sync only queues an image when its product changes, so without another try
+			// the product would stay without it. Not after the last one, which would email the admins.
+			if ( ( 0 === $status || 408 === $status || 429 === $status || $status >= 500 ) && null !== RetryPolicy::delay( $attempt ) ) {
+				throw new ApiException( ErrorKind::Transport, sprintf( 'product image for post %d (%s)', $post_id, is_wp_error( $result ) ? $result->get_error_message() : (string) $status ) );
+			}
 			$this->plugin->logger->warning( 'sync', sprintf( "A product image couldn't be downloaded (post %d)", $post_id ), array( 'url' => $url ) );
 			return;
 		}
 		$body = (string) wp_remote_retrieve_body( $result );
 		$type = (string) wp_remote_retrieve_header( $result, 'content-type' );
-		if ( '' === $body || strlen( $body ) >= self::MAX_BYTES || ! str_starts_with( strtolower( $type ), 'image/' ) ) {
+		// What the file is, not what its server calls it: some send every file as a plain download.
+		$ext = self::extension( $body );
+		if ( '' === $body || strlen( $body ) >= self::MAX_BYTES || ( '' === $ext && ! str_starts_with( strtolower( $type ), 'image/' ) ) ) {
 			$this->plugin->logger->warning( 'sync', sprintf( 'Skipped a product image that is too large or not an image (post %d)', $post_id ) );
 			update_post_meta( $post_id, '_invoiceninja_image_url', $url ); // Don't retry until it changes.
 			return;
 		}
 
-		$ext = match ( strtolower( trim( explode( ';', $type )[0] ) ) ) {
-			'image/png'  => 'png',
-			'image/gif'  => 'gif',
-			'image/webp' => 'webp',
-			'image/svg+xml' => '',
-			default      => 'jpg',
-		};
+		if ( '' === $ext && 'image/svg+xml' !== strtolower( trim( explode( ';', $type )[0] ) ) ) {
+			$ext = 'jpg'; // Another kind of image: WordPress decides below.
+		}
 		if ( '' === $ext ) {
 			update_post_meta( $post_id, '_invoiceninja_image_url', $url ); // SVG can carry scripts; not imported.
 			return;
@@ -141,7 +153,7 @@ final class ImageSideloader {
 	 * download link needs it), never from another host.
 	 *
 	 * @param array<string, mixed> $payload {post_id}.
-	 * @throws \InvoiceNinja\Api\ApiException A download failed in a way worth retrying (after saving what's done).
+	 * @throws ApiException A download failed in a way worth retrying (after saving what's done).
 	 */
 	public function gallery( array $payload ): void {
 		$post_id = (int) ( $payload['post_id'] ?? 0 );
@@ -179,7 +191,7 @@ final class ImageSideloader {
 						$later = true;
 						continue; // Not recorded, so the next product sync queues it again.
 					}
-				} catch ( \InvoiceNinja\Api\ApiException $e ) {
+				} catch ( ApiException $e ) {
 					if ( $e->kind->retryable() ) {
 						$retry = $retry ?? $e;
 						// A new version of a photo we have: keep showing the old one until the
@@ -230,7 +242,7 @@ final class ImageSideloader {
 	 * @param array<string, mixed> $doc     {id, type, name}.
 	 * @return int Attachment id, 0 when it isn't a usable image (recorded, not tried again
 	 *             until it changes), or self::LATER when this site couldn't save it just now.
-	 * @throws \InvoiceNinja\Api\ApiException The download failed.
+	 * @throws ApiException The download failed.
 	 */
 	private function galleryImage( int $post_id, array $doc ): int {
 		$id   = ProductSync::cleanId( (string) ( $doc['id'] ?? '' ) );
@@ -243,13 +255,7 @@ final class ImageSideloader {
 		}
 		$file = $this->plugin->api()->download( 'documents/' . rawurlencode( $id ) . '/download' );
 		$body = $file['body'];
-		$size = '' !== $body && strlen( $body ) < self::MAX_BYTES ? getimagesizefromstring( $body ) : false;
-		$ext  = array(
-			IMAGETYPE_PNG  => 'png',
-			IMAGETYPE_JPEG => 'jpg',
-			IMAGETYPE_GIF  => 'gif',
-			IMAGETYPE_WEBP => 'webp',
-		)[ is_array( $size ) ? (int) $size[2] : 0 ] ?? '';
+		$ext  = strlen( $body ) < self::MAX_BYTES ? self::extension( $body ) : '';
 		if ( '' === $ext ) {
 			$this->plugin->logger->warning( 'sync', sprintf( 'Skipped a product photo that is too large or not an image (post %d, %s)', $post_id, $type ) );
 			return 0;
@@ -283,6 +289,21 @@ final class ImageSideloader {
 		}
 		wp_update_attachment_metadata( $attachment_id, wp_generate_attachment_metadata( $attachment_id, $upload['file'] ) );
 		return (int) $attachment_id;
+	}
+
+	/**
+	 * The file extension for an image, from its content. '' when it isn't a PNG, JPEG, GIF or WebP.
+	 *
+	 * @param string $body File content.
+	 */
+	private static function extension( string $body ): string {
+		$size = '' !== $body ? getimagesizefromstring( $body ) : false;
+		return array(
+			IMAGETYPE_PNG  => 'png',
+			IMAGETYPE_JPEG => 'jpg',
+			IMAGETYPE_GIF  => 'gif',
+			IMAGETYPE_WEBP => 'webp',
+		)[ is_array( $size ) ? (int) $size[2] : 0 ] ?? '';
 	}
 
 	/**

@@ -86,7 +86,7 @@ Don't want every product on your site? In **Products**, choose **Hide from site*
 
 A product you delete or archive in Invoice Ninja comes off your site but stays in **Products** as a draft, marked with the reason, and comes back if you restore it. If you don't want to keep it there, you can move it to the trash.
 
-**Photos and video.** The product's own image in Invoice Ninja shows on the shop card. To add more, such as screenshots, upload them to the product's **Documents** in Invoice Ninja and make them public: they appear as a gallery on the product's page and in the **Learn more** popup (up to 12). Shoppers can click a photo to see it full size. Photos whose file name starts with a number (`1-logo.png`, `2-screenshot.png`) come first, in that order. For a video, put its YouTube, Vimeo or PeerTube address on a line of its own in the product's description.
+**Photos and video.** The product's own image in Invoice Ninja shows on the shop card. To add more, such as screenshots, upload them to the product's **Documents** in Invoice Ninja and make them public: they appear as a gallery on the product's page and in the **Learn more** popup (up to 12). Shoppers can click a photo to see it full size. Photos whose file name starts with a number (`1-logo.png`, `2-screenshot.png`) come first, in that order. The photos are copied to your media library and kept in step with Invoice Ninja: change or delete them in Invoice Ninja, not in WordPress. For a video, put its YouTube, Vimeo or PeerTube address on a line of its own in the product's description.
 
 <p align="center"><img src="docs/images/product.png" alt="A product page with price, stock and Add to cart" width="900"></p>
 
@@ -111,7 +111,7 @@ All the blocks are in the **Invoice Ninja** category of the block inserter. They
 
 Write a description for each category under **Products → Categories**. In a shortcode, use their slugs: `[invoiceninja_products categories="mugs,shirts" group_by_category="true"]`. For your own order, list product ids: `[invoiceninja_products order_by="custom" product_order="P2,P1"]`.
 
-Turn on **"Learn more" link** in the block's **Show** settings to open a product's photos and whole description in a popup, without leaving the shop. The image, name and short description open it too.
+Turn on **"Learn more" link** in the block's **Show** settings to open a product's photos and whole description in a popup, without leaving the shop. The image, name and short description open it too. If your products' own images are logos, turn on **Product's own image last in the popup** to open on the first of the other photos instead; the Quote Request Form has the same setting.
 
 **Images** can be large above the text, or small to the left or right of it (**Show → Image position**). For products without one, show the first letter of the name, your own default image, or no image.
 

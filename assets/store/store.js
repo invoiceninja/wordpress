@@ -1699,9 +1699,10 @@
 					dialog.close();
 				}
 			} );
-			// A video doesn't play on once its popup is closed.
+			// A video doesn't play on once its popup is closed. A fresh copy of the player takes its
+			// place: giving a lazy one its address again does nothing until it's next on the screen.
 			dialog.addEventListener( 'close', () => {
-				dialog.querySelectorAll( 'iframe' ).forEach( ( frame ) => frame.setAttribute( 'src', frame.getAttribute( 'src' ) ) );
+				dialog.querySelectorAll( 'iframe' ).forEach( ( frame ) => frame.replaceWith( frame.cloneNode( true ) ) );
 				dialog.querySelectorAll( 'video' ).forEach( ( video ) => video.pause() );
 			} );
 		} );

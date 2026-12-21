@@ -209,6 +209,7 @@
 				[ [ 'showPrice', __( 'Price', 'invoiceninja' ) ], [ 'showStock', __( 'Stock left (when low)', 'invoiceninja' ) ], [ 'showExcerpt', __( 'Short description', 'invoiceninja' ) ] ]
 					.map( ( [ key, label ] ) => h( ToggleControl, { key, label, checked: !! a[ key ], onChange: ( v ) => set( { [ key ]: v } ), __nextHasNoMarginBottom: true } ) ),
 				h( ToggleControl, { key: 'learnMore', label: __( '“Learn more” link', 'invoiceninja' ), help: __( 'Opens the product’s photo and whole description in a popup, without leaving the shop. The image, name and short description open it too.', 'invoiceninja' ), checked: !! a.learnMore, onChange: ( v ) => set( { learnMore: v } ), __nextHasNoMarginBottom: true } ),
+				a.learnMore ? h( ToggleControl, { key: 'imageLast', label: __( 'Product’s own image last in the popup', 'invoiceninja' ), help: __( 'Opens on the first of its other photos, so a logo can come after the screenshots.', 'invoiceninja' ), checked: !! a.imageLast, onChange: ( v ) => set( { imageLast: v } ), __nextHasNoMarginBottom: true } ) : null,
 				buyToggle( !! a.showButton, ( v ) => set( { showButton: v } ) ),
 				quoteToggle( a.showQuote !== false, ( v ) => set( { showQuote: v } ) ),
 				h( DescriptorPicker, { value: a.descriptor, onChange: ( v ) => set( { descriptor: v } ) } ) ),

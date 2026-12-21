@@ -132,6 +132,7 @@ final class QuoteForm {
 		);
 		$details  = filter_var( $attributes['productDetails'] ?? false, FILTER_VALIDATE_BOOLEAN );
 		$icon     = 'link' !== (string) ( $attributes['productDetailsStyle'] ?? 'icon' );
+		$last     = filter_var( $attributes['imageLast'] ?? false, FILTER_VALIDATE_BOOLEAN );
 		$dialogs  = '';
 		$rendered = array();
 		foreach ( FormConfig::FIELDS as $name => $unused ) {
@@ -155,7 +156,7 @@ final class QuoteForm {
 					if ( null !== $info ) {
 						$rows[] = ProductList::row( $product_id, (string) $info['title'], (float) $info['price'], (int) $info['post_id'] );
 						if ( $details ) {
-							[ $button, $dialog ] = $this->plugin->store->details( (int) $info['post_id'], (string) $info['title'], $id . '-about-' . count( $rows ), $icon );
+							[ $button, $dialog ] = $this->plugin->store->details( (int) $info['post_id'], (string) $info['title'], $id . '-about-' . count( $rows ), $icon, $last );
 							$more[ $product_id ] = $button;
 							$dialogs            .= $dialog;
 						}

@@ -718,7 +718,7 @@ final class Store {
 	 * args (?category=, ?sort=), so they work without JavaScript and pages cache like any
 	 * other URL with a query.
 	 *
-	 * @param array<string, mixed> $a Attributes: columns, perPage, orderBy (title, price, date or custom), productOrder (product ids, for custom), showImage, imageLayout (top, left or right), noImage (letter, default or none), defaultImage (attachment id, for default), showPrice, showStock, showExcerpt, learnMore, showButton, showQuote, soldOut, showFilter, showSort, descriptor, categories (tag ids or slugs, in order), groupByCategory.
+	 * @param array<string, mixed> $a Attributes: columns, perPage, orderBy (title, price, date or custom), productOrder (product ids, for custom), showImage, imageLayout (top, left or right), noImage (letter, default or none), defaultImage (attachment id, for default), showPrice, showStock, showExcerpt, learnMore, imageLast (in the popup), showButton, showQuote, soldOut, showFilter, showSort, descriptor, categories (tag ids or slugs, in order), groupByCategory.
 	 */
 	public function products( array $a ): string {
 		$a     = $a + array(
@@ -734,6 +734,7 @@ final class Store {
 			'showStock'       => true,
 			'showExcerpt'     => false,
 			'learnMore'       => false,
+			'imageLast'       => false,
 			'showButton'      => true,
 			'showQuote'       => true,
 			'soldOut'         => 'show',
@@ -1032,7 +1033,7 @@ final class Store {
 		// With Learn more on, the image, name and description open the popup too. The links still
 		// lead to the product's page: without JavaScript, in a new tab, and for search engines.
 		$about             = wp_unique_id( 'invoiceninja-about-' );
-		[ $more, $dialog ] = $a['learnMore'] ? $this->details( $post->ID, $title, $about, false ) : array( '', '' );
+		[ $more, $dialog ] = $a['learnMore'] ? $this->details( $post->ID, $title, $about, false, (bool) $a['imageLast'] ) : array( '', '' );
 		$opens             = '' !== $dialog ? ' data-about="' . esc_attr( $about ) . '"' : '';
 		$image             = $a['showImage'] ? $this->cardImage( $post->ID, $a, '' !== $side ) : '';
 		if ( $a['showImage'] && ( '' !== $image || 'none' !== $a['noImage'] ) ) {
@@ -1155,12 +1156,13 @@ final class Store {
 	 * @param string $title   Product name.
 	 * @param string $id      Dialog id.
 	 * @param bool   $icon    A small "i" button instead of the words.
+	 * @param bool   $last    The product's own image after its other photos, not before them.
 	 * @return array{0: string, 1: string}
 	 */
-	public function details( int $post_id, string $title, string $id, bool $icon ): array {
+	public function details( int $post_id, string $title, string $id, bool $icon, bool $last = false ): array {
 		$text   = trim( wp_kses_post( strip_shortcodes( (string) get_post_field( 'post_content', $post_id ) ) ) );
-		$photos = $this->photos( $post_id );
-		$image  = count( $photos ) > 1 ? $this->gallery( $post_id, $title, true ) : '';
+		$photos = $this->photos( $post_id, false, $last );
+		$image  = count( $photos ) > 1 ? $this->gallery( $post_id, $title, $photos, true ) : '';
 		if ( 1 === count( $photos ) ) {
 			$image = (string) wp_get_attachment_image(
 				$photos[0],
@@ -1248,9 +1250,10 @@ final class Store {
 	 *
 	 * @param int  $post_id    Post.
 	 * @param bool $first_only Only the first one (a card's image).
+	 * @param bool $image_last The featured image after the others.
 	 * @return list<int> Attachment ids.
 	 */
-	private function photos( int $post_id, bool $first_only = false ): array {
+	private function photos( int $post_id, bool $first_only = false, bool $image_last = false ): array {
 		$ids   = array();
 		$thumb = (int) get_post_thumbnail_id( $post_id );
 		if ( $thumb > 0 ) {
@@ -1275,7 +1278,7 @@ final class Store {
 		// The title is the document's name without its extension. PHP's sort keeps equal ones in place.
 		$number = static fn( int $attachment ): ?int => 1 === preg_match( '/^\s*(\d+)/', (string) get_post_field( 'post_title', $attachment ), $m ) ? (int) $m[1] : null;
 		usort( $found, static fn( int $a, int $b ): int => array( null === $number( $a ), (int) $number( $a ) ) <=> array( null === $number( $b ), (int) $number( $b ) ) );
-		$ids    = array_merge( $ids, $found );
+		$ids    = $image_last ? array_merge( $found, $ids ) : array_merge( $ids, $found );
 		return $first_only ? array_slice( $ids, 0, 1 ) : $ids;
 	}
 
@@ -1399,7 +1402,7 @@ final class Store {
 			$post_id = is_array( $mapped ) ? (int) $mapped['wp_id'] : ( is_singular( ProductSync::POST_TYPE ) ? (int) get_the_ID() : 0 );
 			// A product hidden from the site shows only to those who can edit it (a preview).
 			if ( $post_id > 0 && ( 'publish' === get_post_status( $post_id ) || current_user_can( 'edit_post', $post_id ) ) ) {
-				return $this->gallery( $post_id, wp_strip_all_tags( get_the_title( $post_id ) ) );
+				return $this->gallery( $post_id, wp_strip_all_tags( get_the_title( $post_id ) ), $this->photos( $post_id ) );
 			}
 		}
 		$info = '' !== $id ? $this->plugin->cart->product( $id ) : null;
@@ -1456,12 +1459,12 @@ final class Store {
 	/**
 	 * The product's photos: the main one, and thumbnails that switch it (store/catalog.js).
 	 *
-	 * @param int    $post_id Post.
-	 * @param string $title   Product name, for alt text.
-	 * @param bool   $popup   In a popup, which starts closed: nothing loads until it opens.
+	 * @param int       $post_id Post.
+	 * @param string    $title   Product name, for alt text.
+	 * @param list<int> $photos  Attachment ids, from photos().
+	 * @param bool      $popup   In a popup, which starts closed: nothing loads until it opens.
 	 */
-	private function gallery( int $post_id, string $title, bool $popup = false ): string {
-		$photos = $this->photos( $post_id );
+	private function gallery( int $post_id, string $title, array $photos, bool $popup = false ): string {
 		if ( ! $photos ) {
 			return '';
 		}

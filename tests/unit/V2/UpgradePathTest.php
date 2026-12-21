@@ -127,6 +127,7 @@ class UpgradePathTest extends TestCase
     {
         Functions\when( 'get_post_status' )->alias( fn( $id ) => $this->posts[ (int) $id ] ?? false );
         Functions\when( 'get_post_type' )->alias( fn( $id ) => isset( $this->posts[ (int) $id ] ) ? ProductSync::POST_TYPE : false );
+        Functions\when( 'update_post_meta' )->justReturn( true );
         Functions\when( 'get_post_meta' )->alias( function ( $id, $key ) {
             return 'product_id' === $key ? ( $this->productIds[ (int) $id ] ?? '' ) : '';
         } );

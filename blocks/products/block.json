@@ -81,6 +81,10 @@
 			"type": "boolean",
 			"default": false
 		},
+		"imageLast": {
+			"type": "boolean",
+			"default": false
+		},
 		"showButton": {
 			"type": "boolean",
 			"default": true

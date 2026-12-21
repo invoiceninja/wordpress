@@ -1676,6 +1676,7 @@ def admin_settings_screens_get_pages_roles_and_the_pending_export():
 def product_tags_photos_filters_and_the_product_page():
     """Invoice Ninja product tags become shop categories, public image documents a photo gallery."""
     import json
+    import os
     import re
     png = lambda i, public=True, kind='png': {'id': i, 'name': i + '.' + kind, 'type': kind, 'hash': 'h' + i, 'size': 900, 'is_public': public, 'archived_at': 0}
     extras = lambda gifts='Gifts', p1_tags=True, photos=('D1', 'D5'): json.dumps({
@@ -1738,6 +1739,26 @@ def product_tags_photos_filters_and_the_product_page():
             check(shown()[-2:] == ['d5', 'd1'], 'numbers, not letters: 9 before 10', shown())
         finally:
             titles(('D1', 'D5'))
+        # The product's own image: its type comes from the file, a failed download is tried again,
+        # and a retry for an image that has changed since does nothing
+        image = lambda code, ctype, attempt, want='https://img.test/logo.png': wp_eval(
+            "add_filter('pre_http_request', fn($r, $a, $u) => 'https://img.test/logo.png' === $u ? array('headers' => array('content-type' => '%s'), 'body' => in_mock_document_png('LOGO'), 'response' => array('code' => %d, 'message' => ''), 'cookies' => array(), 'filename' => null) : $r, 5, 3);"
+            " update_post_meta(%s, '_invoiceninja_image_want', '%s');"
+            " try { (new InvoiceNinja\\Catalog\\ImageSideloader(InvoiceNinja\\Plugin::instance()))->handle(array('post_id' => %s, 'url' => 'https://img.test/logo.png'), %d); echo 'done:'; }"
+            " catch (InvoiceNinja\\Api\\ApiException $e) { echo $e->kind->retryable() ? 'retry:' : 'failed:'; } echo (int) get_post_thumbnail_id(%s);" % (ctype, code, widget, want, widget, attempt, widget))
+        check(image(503, 'text/html', 1) == 'retry:0', 'a failed image download is tried again')
+        check(image(503, 'text/html', 9) == 'done:0', 'but not for ever')
+        check(image(404, 'text/html', 1) == 'done:0', 'a missing image is not')
+        check(image(200, 'image/png', 1, 'https://img.test/new.png') == 'done:0', 'a retry for an earlier image does nothing')
+        logo = image(200, 'application/octet-stream', 1)
+        try:
+            check(int(logo.split('done:')[1]) > 0, "an image is one whatever its server calls it", logo)
+            order = lambda extra: [re.sub(r'.*-(d\d)$', r'\1', os.path.basename(u).rsplit('.', 1)[0]) for u in re.findall(
+                r'gallery__thumb"[^>]* data-full="([^"]+)"', [d for d in re.findall(r'<dialog.*?</dialog>', wp_eval(cards.replace(']', extra + ']')), re.S) if '>Widget</h3>' in d][0])]
+            first, last = order(''), order(' image_last="true"')
+            check(len(first) == 3 and first[1:] == ['d1', 'd5'] and last == first[1:] + first[:1], "the product's own image can come last in the popup", (first, last))
+        finally:
+            wp_eval("wp_delete_attachment(get_post_thumbnail_id(%s), true); foreach (array('_invoiceninja_attachment', '_invoiceninja_image_url', '_invoiceninja_image_want') as $k) { delete_post_meta(%s, $k); }" % (widget, widget))
         check(popup.count(' data-full="http') == 3 and re.search(r'gallery__enlarge"[^>]* data-width="[1-9]\d*" data-height="[1-9]\d*"[^>]* hidden>', popup), 'every photo has its full size, and the button waits for the script', popup)
         tube = 'https://tube.test/w/wx2iLhD3pTipbKFJKLyx5t?start=1m5s&x=1'
         player = 'src="https://tube.test/videos/embed/wx2iLhD3pTipbKFJKLyx5t?start=1m5s"'
