@@ -37,6 +37,8 @@ final class MediaLibrary {
 		add_filter( 'display_media_states', array( $this, 'states' ), 10, 2 );
 		add_filter( 'attachment_fields_to_edit', array( $this, 'fields' ), 10, 2 );
 		add_action( 'load-upload.php', array( $this, 'bulk' ) );
+		add_action( 'load-upload.php', array( $this, 'authors' ) );
+		add_filter( 'wp_prepare_attachment_for_js', array( $this, 'details' ), 10, 2 );
 	}
 
 	/**
@@ -157,6 +159,42 @@ final class MediaLibrary {
 			);
 		}
 		return $fields;
+	}
+
+	/**
+	 * Synced photos have no author. The list shows Invoice Ninja instead, and its link lists
+	 * the photos without an author, as it does for a person's.
+	 */
+	public function authors(): void {
+		$synced = fn(): bool => ( get_post() instanceof \WP_Post ) && $this->product( get_post() ) > 0;
+		add_filter( 'the_author', static fn( $name ) => ! $name && $synced() ? 'Invoice Ninja' : $name );
+		add_filter( 'get_the_author_ID', static fn( $id ) => ! $id && $synced() ? 'invoiceninja' : $id );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a filter in the address, like WordPress's own.
+		if ( 'invoiceninja' === ( $_GET['author'] ?? '' ) ) {
+			add_action(
+				'pre_get_posts',
+				static function ( \WP_Query $query ): void {
+					if ( $query->is_main_query() ) {
+						$query->set( 'author__in', array( 0 ) );
+					}
+				}
+			);
+		}
+	}
+
+	/**
+	 * The same in the grid's details.
+	 *
+	 * @param array<string, mixed> $response Attachment data.
+	 * @param \WP_Post             $post     Attachment.
+	 * @return array<string, mixed>
+	 */
+	public function details( $response, $post ): array {
+		$response = (array) $response;
+		if ( 0 === (int) $post->post_author && $this->product( $post ) > 0 ) {
+			$response['authorName'] = 'Invoice Ninja';
+		}
+		return $response;
 	}
 
 	/**

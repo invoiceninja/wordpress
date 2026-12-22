@@ -352,6 +352,9 @@ final class ProductSync {
 					if ( isset( $lost[ $post_id ] ) ) {
 						$this->restoreLost( $post_id, $desired, $lost[ $post_id ] );
 					}
+					if ( $full ) {
+						$this->maybeUseLocal( $post_id, $desired['image'] );
+					}
 				}
 				if ( 'skip' === $action || 'unchanged' === $action ) {
 					$result['unchanged'] += 'unchanged' === $action ? 1 : 0;
@@ -1093,14 +1096,19 @@ final class ProductSync {
 	 */
 	private function maybeQueueImage( int $post_id, string $url ): void {
 		$known = get_post_meta( $post_id, '_invoiceninja_image_url', true );
+		// 1.x already downloaded it: adopt it as ours, so a later image change replaces it. Not one an
+		// admin set on a product without an image in Invoice Ninja, nor their own file.
+		$adopt = '' === $known && '' !== $url && has_post_thumbnail( $post_id )
+			&& ! get_post_meta( $post_id, '_invoiceninja_attachment', true )
+			&& ! metadata_exists( 'post', $post_id, self::IMAGE_WANT )
+			&& ImageSideloader::localImage( $url ) !== (int) get_post_thumbnail_id( $post_id );
 		if ( (string) get_post_meta( $post_id, self::IMAGE_WANT, true ) !== $url ) {
 			update_post_meta( $post_id, self::IMAGE_WANT, $url ); // A retry for an earlier image stops.
 		}
 		if ( (string) $known === $url ) {
 			return;
 		}
-		if ( '' === $known && '' !== $url && has_post_thumbnail( $post_id ) && ! get_post_meta( $post_id, '_invoiceninja_attachment', true ) ) {
-			// 1.x already downloaded it: adopt it as ours, so a later image change replaces it.
+		if ( $adopt ) {
 			update_post_meta( $post_id, '_invoiceninja_attachment', (int) get_post_thumbnail_id( $post_id ) );
 			update_post_meta( $post_id, '_invoiceninja_image_url', $url );
 			return;
@@ -1114,6 +1122,29 @@ final class ProductSync {
 			0,
 			false
 		);
+	}
+
+	/**
+	 * Before 2.15, an image from this site's own media library was copied: use the original. Also
+	 * when the original was deleted and uploaded again.
+	 *
+	 * @param int    $post_id Post.
+	 * @param string $url     Image URL.
+	 */
+	private function maybeUseLocal( int $post_id, string $url ): void {
+		if ( '' === $url || ImageSideloader::localImage( $url ) <= 0 ) {
+			return;
+		}
+		$local = (int) get_post_meta( $post_id, ImageSideloader::LOCAL_META, true );
+		if ( (int) get_post_meta( $post_id, '_invoiceninja_attachment', true ) > 0 || ( $local > 0 && ! has_post_thumbnail( $post_id ) && 'attachment' !== get_post_type( $local ) ) ) {
+			$this->plugin->queue->push(
+				'invoiceninja_sideload_image',
+				array(
+					'post_id' => $post_id,
+					'url'     => $url,
+				)
+			);
+		}
 	}
 
 	/**

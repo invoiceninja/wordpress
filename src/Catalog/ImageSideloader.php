@@ -18,7 +18,8 @@ use InvoiceNinja\Plugin;
 /**
  * Runs as a background job per changed image. Public images are fetched with
  * wp_safe_remote_get(); only the connected Invoice Ninja host may be private, and only
- * when the admin allowed it. Images over 5 MB or that aren't images are skipped.
+ * when the admin allowed it. Images over 5 MB or that aren't images are skipped. An image
+ * that's already in this site's media library is used as it is, without a copy.
  */
 final class ImageSideloader {
 
@@ -26,6 +27,12 @@ final class ImageSideloader {
 	private const LATER = -1;
 
 	public const MAX_BYTES = 5242880;
+
+	/**
+	 * Post meta: the image of this site's own that the product's address in Invoice Ninja points
+	 * to. It's used as it is, and never deleted here (unlike _invoiceninja_attachment, our copy).
+	 */
+	public const LOCAL_META = '_invoiceninja_local_image';
 
 	/**
 	 * Constructor.
@@ -53,6 +60,12 @@ final class ImageSideloader {
 		if ( '' === $url ) {
 			$this->removeOwnImage( $post_id );
 			update_post_meta( $post_id, '_invoiceninja_image_url', '' );
+			return;
+		}
+		$local = self::localImage( $url );
+		if ( $local > 0 ) {
+			$this->useLocal( $post_id, $local );
+			update_post_meta( $post_id, '_invoiceninja_image_url', $url );
 			return;
 		}
 
@@ -134,7 +147,7 @@ final class ImageSideloader {
 		wp_update_attachment_metadata( $attachment_id, wp_generate_attachment_metadata( $attachment_id, $upload['file'] ) );
 		$current = (int) get_post_thumbnail_id( $post_id );
 		$ours    = (int) get_post_meta( $post_id, '_invoiceninja_attachment', true );
-		if ( $current > 0 && $current !== $ours ) {
+		if ( $current > 0 && $current !== $ours && (int) get_post_meta( $post_id, self::LOCAL_META, true ) !== $current ) {
 			// An admin chose this image; keep it and don't keep a copy nobody uses.
 			wp_delete_attachment( $attachment_id, true );
 			update_post_meta( $post_id, '_invoiceninja_image_url', $url );
@@ -325,16 +338,65 @@ final class ImageSideloader {
 	}
 
 	/**
-	 * Delete the image we added earlier (never one an admin chose).
+	 * The image in this site's media library that an address points to, or 0. Its smaller sizes
+	 * count too. Not our own copies: those come and go with the product.
+	 *
+	 * @param string $url Image URL.
+	 */
+	public static function localImage( string $url ): int {
+		$bare = static fn( string $address ): string => (string) preg_replace( '#^https?://(www\.)?#i', '', $address );
+		$base = (string) ( wp_get_upload_dir()['baseurl'] ?? '' );
+		$file = $bare( (string) preg_replace( '/[?#].*$/', '', $url ) );
+		if ( '' === $base || ! str_starts_with( $file, $bare( $base ) . '/' ) ) {
+			return 0;
+		}
+		$file = $base . rawurldecode( substr( $file, strlen( $bare( $base ) ) ) );
+		$full = (string) preg_replace( '/-\d+x\d+(\.\w+)$/', '$1', $file );
+		foreach ( array_unique( array( $file, $full, (string) preg_replace( '/(\.\w+)$/', '-scaled$1', $full ) ) ) as $candidate ) {
+			$id = attachment_url_to_postid( $candidate );
+			if ( $id <= 0 || ! wp_attachment_is_image( $id ) || 'trash' === get_post_status( $id ) ) {
+				continue;
+			}
+			$copy = str_starts_with( wp_basename( $candidate ), 'invoiceninja-' ) && ProductSync::POST_TYPE === get_post_type( (int) wp_get_post_parent_id( $id ) );
+			return $copy ? 0 : $id;
+		}
+		return 0;
+	}
+
+	/**
+	 * Use an image that's already in the media library, in place of a copy of it.
 	 *
 	 * @param int $post_id Post.
+	 * @param int $local   Attachment.
 	 */
-	private function removeOwnImage( int $post_id ): void {
-		$old = (int) get_post_meta( $post_id, '_invoiceninja_attachment', true );
-		if ( $old > 0 && (int) get_post_thumbnail_id( $post_id ) === $old ) {
+	private function useLocal( int $post_id, int $local ): void {
+		$current = (int) get_post_thumbnail_id( $post_id );
+		$ours    = array( $local, (int) get_post_meta( $post_id, '_invoiceninja_attachment', true ), (int) get_post_meta( $post_id, self::LOCAL_META, true ) );
+		if ( $current > 0 && ! in_array( $current, $ours, true ) ) {
+			return; // An admin chose another image.
+		}
+		$this->removeOwnImage( $post_id, $local );
+		set_post_thumbnail( $post_id, $local );
+		update_post_meta( $post_id, self::LOCAL_META, $local );
+	}
+
+	/**
+	 * Take off the image we added earlier (never one an admin chose), and delete it if it's our copy.
+	 *
+	 * @param int $post_id Post.
+	 * @param int $keep    An attachment that isn't deleted.
+	 */
+	private function removeOwnImage( int $post_id, int $keep = 0 ): void {
+		$thumb = (int) get_post_thumbnail_id( $post_id );
+		$old   = (int) get_post_meta( $post_id, '_invoiceninja_attachment', true );
+		$local = (int) get_post_meta( $post_id, self::LOCAL_META, true );
+		if ( $thumb > 0 && ( $thumb === $old || $thumb === $local ) ) {
 			delete_post_thumbnail( $post_id );
-			ProductSync::quietly( static fn() => wp_delete_attachment( $old, true ) );
+			if ( $thumb === $old && $old !== $local && $old !== $keep ) {
+				ProductSync::quietly( static fn() => wp_delete_attachment( $old, true ) );
+			}
 		}
 		delete_post_meta( $post_id, '_invoiceninja_attachment' );
+		delete_post_meta( $post_id, self::LOCAL_META );
 	}
 }

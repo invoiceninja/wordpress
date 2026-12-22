@@ -84,6 +84,7 @@ class ProductSyncTest extends TestCase
         Functions\when( 'wp_slash' )->returnArg();
         Functions\when( 'wp_kses_post' )->returnArg();
         Functions\when( 'has_post_thumbnail' )->justReturn( false );
+        Functions\when( 'wp_get_upload_dir' )->justReturn( [ 'baseurl' => 'https://shop.example.com/wp-content/uploads' ] );
         Functions\when( 'admin_url' )->alias( fn( $p = '' ) => 'https://shop.example.com/wp-admin/' . $p );
         Functions\when( 'get_post_meta' )->alias( fn( $id, $key ) => $this->posts[ (int) $id ]['meta'][ $key ] ?? '' );
         Functions\when( 'update_post_meta' )->justReturn( true );

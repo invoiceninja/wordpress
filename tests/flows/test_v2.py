@@ -1910,6 +1910,103 @@ def synced_photos_are_marked_kept_and_restored_in_the_media_library():
 
 
 @test
+def an_image_already_in_the_media_library_is_used_without_a_copy():
+    """A product image address that points to this site's own media library uses that file. It's
+    never deleted or locked here, and copies made before are replaced by it."""
+    import json
+    import re
+    b, _ = blocks_store()
+    widget = product_ids()['Widget'][0]
+    extras = lambda url: option('in_mock_product_extras', json.dumps({'P1': {'tags': [], 'documents': [], 'product_image': url}}))
+    state = lambda: json.loads(wp_eval("$m = fn($k) => (int) get_post_meta(%s, $k, true); echo wp_json_encode(array((int) get_post_thumbnail_id(%s), $m('_invoiceninja_attachment'), $m('_invoiceninja_local_image')));" % (widget, widget)))
+    exists = lambda i: wp_eval("echo get_post_type(%d);" % i) == 'attachment'
+    upload = lambda name, mime='image/png': json.loads(wp_eval(
+        "require_once ABSPATH . 'wp-admin/includes/image.php'; $f = wp_upload_bits('%s', null, in_mock_document_png('%s'));"
+        " $i = wp_insert_attachment(array('post_mime_type' => '%s', 'post_title' => 'own', 'post_status' => 'inherit', 'post_author' => 1), $f['file']);"
+        " echo wp_json_encode(array($i, wp_get_attachment_url($i)));" % (name, name, mime)))
+    find = lambda url: int(wp_eval("echo InvoiceNinja\\Catalog\\ImageSideloader::localImage('%s');" % url))
+    # Another server's image, for the job
+    remote = ("add_filter('pre_http_request', fn($r, $a, $u) => 'https://img.test/r.png' === $u ? array('headers' => array('content-type' => 'image/png'), 'body' => in_mock_document_png('R'), 'response' => array('code' => 200, 'message' => ''), 'cookies' => array(), 'filename' => null) : $r, 5, 3);")
+    run = lambda: wp_eval(remote + "foreach (as_get_scheduled_actions(array('hook' => 'invoiceninja_sideload_image', 'status' => 'pending', 'per_page' => 100), 'ids') as $id) { ActionScheduler::runner()->process_action($id); }")
+    mine = []
+    try:
+        logo, url = upload('own-logo.png')
+        other, other_url = upload('own-other.png')
+        mine += [logo, other]
+        # Which addresses are this site's
+        bare = url.split('://', 1)[1]
+        check(find(url) == logo and find('https://' + bare) == logo and find('http://www.' + bare + '?v=2') == logo, 'found by its address')
+        check(find(url.replace('.png', '-300x200.png')) == logo, 'and by a smaller size of it')
+        check(find('https://elsewhere.test/' + bare.split('/', 1)[1]) == 0 and find(url.replace('own-logo', 'nope')) == 0, "not another site's, nor one that isn't there")
+
+        # Used without a copy
+        extras(url)
+        sync(b)
+        run()
+        check(state() == [logo, 0, logo], 'the original is the product image', (state(), logo))
+        check(wp_eval("wp_set_current_user(1); echo current_user_can('delete_post', %d) ? 'yes' : 'no';" % logo) == 'yes', 'and still yours to delete')
+        # Another of yours, then another server's, then none: yours are never deleted
+        extras(other_url)
+        sync(b)
+        run()
+        check(state() == [other, 0, other] and exists(logo), 'changed to another', state())
+        extras('https://img.test/r.png')
+        sync(b)
+        run()
+        thumb, ours, local = state()
+        check(thumb == ours > 0 and local == 0 and thumb not in mine and exists(other), 'a copy only of an image from elsewhere', state())
+        # The media library names Invoice Ninja as its author, and lists what has none
+        _, _, listing = b.get('/wp-admin/upload.php?mode=list')
+        row = lambda html, i: (re.search(r'<tr id="post-%d".*?</tr>' % i, html, re.S) or [''])[0]
+        check(re.search(r'author=invoiceninja[^>]*>Invoice Ninja</a>', row(listing, thumb)) and 'author=1' in row(listing, logo) and 'author=invoiceninja' not in row(listing, logo), 'the author in the list', (row(listing, thumb), row(listing, logo)))
+        _, _, listing = b.get('/wp-admin/upload.php?mode=list&author=invoiceninja')
+        check(row(listing, thumb) and not row(listing, logo), 'its link lists the photos from Invoice Ninja', listing[-3000:])
+        grid = {d['id']: d for d in json.loads(b.post('/wp-admin/admin-ajax.php', {'action': 'query-attachments', 'query[posts_per_page]': '80'})[2])['data']}
+        check(grid[thumb]['authorName'] == 'Invoice Ninja' and grid[logo]['authorName'] != 'Invoice Ninja', 'and in the grid', (grid[thumb]['authorName'], grid[logo]['authorName']))
+
+        # A copy from before 2.15: Sync now puts the original in its place, once
+        extras(url)
+        sync(b)
+        wp_eval("as_unschedule_all_actions('invoiceninja_sideload_image'); update_post_meta(%s, '_invoiceninja_image_url', '%s');" % (widget, url))
+        check(state()[0] == thumb, 'the copy is in use')
+        sync(b)
+        run()
+        check(state() == [logo, 0, logo] and not exists(thumb), 'the copy is gone, the original stays', state())
+        r = sync(b)
+        check(r['result']['updated'] == 0 and wp_eval("echo count(as_get_scheduled_actions(array('hook' => 'invoiceninja_sideload_image', 'status' => 'pending'), 'ids'));") == '0', 'and nothing more to do')
+        extras('')
+        sync(b)
+        run()
+        check(state() == [0, 0, 0] and exists(logo), 'no image any more, the original stays', state())
+
+        # A featured image chosen here is never taken for ours, whether it's the same file or another
+        for chosen in (logo, other):
+            wp_eval("set_post_thumbnail(%s, %d);" % (widget, chosen))
+            extras(url)
+            sync(b)
+            run()
+            check(state() == [chosen, 0, logo if chosen == logo else 0], 'the chosen image is kept', (chosen, state()))
+            extras('https://img.test/r.png')
+            sync(b)
+            run()
+            check(exists(logo) and exists(other) and (chosen == logo or state()[0] == other), 'and never deleted', state())
+            extras('')
+            sync(b)
+            run()
+            wp_eval("delete_post_thumbnail(%s);" % widget)
+        check(exists(logo) and exists(other), 'both originals are still there')
+    finally:
+        extras('')
+        sync(b)
+        run()
+        wp('option', 'delete', 'in_mock_product_extras', check_ok=False)
+        for i in mine:
+            wp_eval("wp_delete_attachment(%d, true);" % i)
+        wp_eval("foreach (array('_invoiceninja_attachment', '_invoiceninja_image_url', '_invoiceninja_image_want', '_invoiceninja_local_image') as $k) { delete_post_meta(%s, $k); }" % widget)
+        b.api('POST', '/store/display', {'action': 'legacy'})
+
+
+@test
 def shops_by_category_request_quote_and_product_page_parts():
     """A Products block shows chosen categories in their order, grouped, with descriptions; products
     get a Request quote button; Settings > Store chooses what a product page shows."""

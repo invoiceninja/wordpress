@@ -102,6 +102,11 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.15.0 =
+* Improved: a product image that's already in your site's media library is used as it is, instead of a second copy. To replace the copies you have, press Sync now.
+* Improved: the media library shows Invoice Ninja as the author of the photos copied from it. Click it to see them all.
+* Fixed: a featured image you chose yourself could be taken for the plugin's own, and deleted later, when the product got an image in Invoice Ninja.
+
 = 2.14.0 =
 * New: product photos copied from Invoice Ninja are marked "Invoice Ninja product photo" in the media library, and can't be deleted there while a product uses them. Delete them in Invoice Ninja and the copies go too.
 * Fixed: a product photo deleted from the media library never came back. It's now downloaded again; for photos already missing, press Sync now.
