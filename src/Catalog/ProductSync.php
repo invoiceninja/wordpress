@@ -103,8 +103,8 @@ final class ProductSync {
 	private const GALLERY_TYPES = array( 'png', 'jpg', 'jpeg', 'gif', 'webp' );
 
 	/**
-	 * Set while this plugin changes a product's status itself, so Visibility doesn't take
-	 * it for an admin's choice.
+	 * Set while this plugin changes a product's status or deletes its photos itself, so
+	 * Visibility and MediaLibrary don't take it for an admin's choice.
 	 */
 	private static bool $quiet = false;
 
@@ -127,7 +127,7 @@ final class ProductSync {
 	public function __construct( private Plugin $plugin, private Mapping $mapping ) {}
 
 	/**
-	 * Run a status change that isn't an admin's choice (see Visibility).
+	 * Make a change that isn't an admin's choice (see Visibility and MediaLibrary).
 	 *
 	 * @template T
 	 * @param callable(): T $change Change.
@@ -144,7 +144,7 @@ final class ProductSync {
 	}
 
 	/**
-	 * Whether a status change now comes from this plugin, not an admin.
+	 * Whether a change now comes from this plugin, not an admin.
 	 */
 	public static function isQuiet(): bool {
 		return self::$quiet;
@@ -312,6 +312,7 @@ final class ProductSync {
 		$legacy   = $this->legacyIndex();
 		$keys     = $this->changeKeys();
 		$hidden   = $this->hiddenIndex();
+		$lost     = $full ? $this->lostPhotos() : array();
 		$existing = count( array_filter( $mapped, static fn( array $m ): bool => isset( $statuses[ $m['wp_id'] ] ) ) );
 
 		// Plan while fetching, keeping only the products to write (at most one batch).
@@ -348,6 +349,9 @@ final class ProductSync {
 				};
 				if ( 'unchanged' === $action ) {
 					self::noteRemoved( $post_id, $desired, $status );
+					if ( isset( $lost[ $post_id ] ) ) {
+						$this->restoreLost( $post_id, $desired, $lost[ $post_id ] );
+					}
 				}
 				if ( 'skip' === $action || 'unchanged' === $action ) {
 					$result['unchanged'] += 'unchanged' === $action ? 1 : 0;
@@ -412,6 +416,9 @@ final class ProductSync {
 			++$result[ 'create' === $action ? 'created' : ( 'draft' === $action ? 'drafted' : 'updated' ) ];
 			$max = max( $max, $updated_at );
 			$this->afterWrite( $written, $desired );
+			if ( isset( $lost[ $written ] ) ) {
+				$this->restoreLost( $written, $desired, $lost[ $written ] );
+			}
 			if ( 0 === ( $i + 1 ) % 50 ) {
 				$this->refreshLock();
 			}
@@ -712,6 +719,99 @@ final class ProductSync {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.meta_value <> '' AND p.post_type = %s", self::HIDDEN_META, self::POST_TYPE ) );
 		return array_fill_keys( array_map( 'intval', is_array( $ids ) ? $ids : array() ), true );
+	}
+
+	/**
+	 * Products with photos that were deleted from the media library, and which kind
+	 * (their records still name an attachment that's gone).
+	 *
+	 * @return array<int, array{image: bool, gallery: bool}>
+	 */
+	private function lostPhotos(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT pm.post_id, pm.meta_key, pm.meta_value FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ('_invoiceninja_attachment', %s) AND p.post_type = %s", self::GALLERY_META, self::POST_TYPE ), ARRAY_A );
+		$used = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$image  = self::GALLERY_META !== $row['meta_key'];
+			$used[] = array( (int) $row['post_id'], $image, $image ? array_filter( array( (int) $row['meta_value'] ) ) : self::galleryIds( maybe_unserialize( $row['meta_value'] ) ) );
+		}
+		$there = array();
+		foreach ( array_chunk( array_unique( array_merge( array(), ...array_column( $used, 2 ) ) ), 1000 ) as $ids ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- integers.
+			$there += array_fill_keys( array_map( 'intval', $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' AND ID IN (" . implode( ',', array_map( 'intval', $ids ) ) . ')' ) ), true );
+		}
+		$out = array();
+		foreach ( $used as [ $post_id, $image, $ids ] ) {
+			if ( array_diff_key( array_fill_keys( $ids, true ), $there ) ) {
+				$out[ $post_id ]                                 = $out[ $post_id ] ?? array(
+					'image'   => false,
+					'gallery' => false,
+				);
+				$out[ $post_id ][ $image ? 'image' : 'gallery' ] = true;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Download a product's lost photos again.
+	 *
+	 * @param int                                $post_id Post.
+	 * @param array<string, mixed>               $desired Desired state.
+	 * @param array{image: bool, gallery: bool} $lost    Which kind.
+	 */
+	private function restoreLost( int $post_id, array $desired, array $lost ): void {
+		if ( $lost['image'] ) {
+			$this->restoreImage( $post_id, (string) ( $desired['image'] ?? '' ) );
+		}
+		if ( $lost['gallery'] ) {
+			$this->restoreGallery( $post_id, is_array( $desired['gallery'] ?? null ) ? $desired['gallery'] : array() );
+		}
+	}
+
+	/**
+	 * The attachment ids in a product's gallery record.
+	 *
+	 * @param mixed $gallery GALLERY_META.
+	 * @return list<int>
+	 */
+	public static function galleryIds( mixed $gallery ): array {
+		return array_values( array_filter( array_map( static fn( $row ): int => is_array( $row ) ? (int) ( $row['attachment'] ?? 0 ) : 0, is_array( $gallery ) ? $gallery : array() ) ) );
+	}
+
+	/**
+	 * The product's own image was deleted from the media library: download it again, unless an
+	 * admin has chosen another one since.
+	 *
+	 * @param int         $post_id Post.
+	 * @param string|null $url     Image URL, or null for the one it had.
+	 */
+	public function restoreImage( int $post_id, ?string $url = null ): void {
+		if ( null === $url ) {
+			$url = (string) get_post_meta( $post_id, metadata_exists( 'post', $post_id, self::IMAGE_WANT ) ? self::IMAGE_WANT : '_invoiceninja_image_url', true );
+		}
+		if ( has_post_thumbnail( $post_id ) ) {
+			return;
+		}
+		// Forgotten first, so an image that can't be downloaded any more isn't tried at every sync.
+		delete_post_meta( $post_id, '_invoiceninja_attachment' );
+		delete_post_meta( $post_id, '_invoiceninja_image_url' );
+		$this->maybeQueueImage( $post_id, $url );
+	}
+
+	/**
+	 * Gallery photos were deleted from the media library: run the gallery job, which downloads
+	 * the ones that aren't there.
+	 *
+	 * @param int                                                              $post_id Post.
+	 * @param list<array{id: string, hash: string, type: string, name: string}> $docs    Documents, unless a newer list is waiting.
+	 */
+	public function restoreGallery( int $post_id, array $docs ): void {
+		if ( ! is_array( get_post_meta( $post_id, self::GALLERY_WANT, true ) ) ) {
+			update_post_meta( $post_id, self::GALLERY_WANT, $docs );
+		}
+		$this->plugin->queue->push( self::GALLERY_HOOK, array( 'post_id' => $post_id ) );
 	}
 
 	/**

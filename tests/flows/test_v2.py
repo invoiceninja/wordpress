@@ -1810,6 +1810,106 @@ def product_tags_photos_filters_and_the_product_page():
 
 
 @test
+def synced_photos_are_marked_kept_and_restored_in_the_media_library():
+    """Photos from Invoice Ninja say so in the media library, can't be deleted there while a
+    product uses them, and are downloaded again when something deletes them anyway."""
+    import json
+    import re
+    doc = lambda i, name: {'id': i, 'name': name, 'type': 'png', 'hash': 'h' + i, 'size': 900, 'is_public': True, 'archived_at': 0}
+    extras = lambda *docs: json.dumps({'P1': {'tags': [], 'documents': list(docs)}, 'P2': {'tags': [], 'documents': []}})
+    both = (doc('D1', '2-screen.png'), doc('D5', '1-logo.png'))
+    b, _ = blocks_store()
+    widget = product_ids()['Widget'][0]
+    gallery = lambda: json.loads(wp_eval("echo wp_json_encode(array_map(fn($r) => array($r['attachment'], (string) get_post_field('post_title', $r['attachment']), (bool) get_post($r['attachment'])), (array) (get_post_meta(%s, '_invoiceninja_gallery', true) ?: array())));" % widget))
+    own = lambda: json.loads(wp_eval("echo wp_json_encode(array((int) get_post_thumbnail_id(%s), (int) get_post_meta(%s, '_invoiceninja_attachment', true)));" % (widget, widget)))
+    jobs = lambda: wp_eval("echo count(as_get_scheduled_actions(array('hook' => 'invoiceninja_sideload_image', 'status' => 'pending', 'per_page' => 100), 'ids'));")
+    # The mock's products have no image of their own: this one answers for the job
+    image = ("add_filter('pre_http_request', fn($r, $a, $u) => 'https://img.test/own.png' === $u ? array('headers' => array('content-type' => 'image/png'), 'body' => in_mock_document_png('OWN'), 'response' => array('code' => 200, 'message' => ''), 'cookies' => array(), 'filename' => null) : $r, 5, 3);"
+             " (new InvoiceNinja\\Catalog\\ImageSideloader(InvoiceNinja\\Plugin::instance()))->handle(array('post_id' => %s, 'url' => 'https://img.test/own.png'));" % widget)
+    plain = None
+    try:
+        option('in_mock_product_extras', extras(*both))
+        sync(b)
+        run_jobs('invoiceninja_sideload_gallery')
+        before = gallery()
+        check([r[1] for r in before] == ['2-screen', '1-logo'] and all(r[2] for r in before), 'two photos', before)
+        first, second = before[0][0], before[1][0]
+        plain = int(wp_eval("echo wp_insert_attachment(array('post_mime_type' => 'image/png', 'post_title' => 'Mine', 'post_status' => 'inherit', 'post_parent' => %s), 'mine.png');" % widget))
+
+        # Marked, and no way to delete them
+        _, _, listing = b.get('/wp-admin/upload.php?mode=list')
+        row = lambda i: re.search(r'<tr id="post-%d".*?</tr>' % i, listing, re.S).group(0)
+        check('Invoice Ninja product photo' in row(first) and 'submitdelete' not in row(first), 'the list says where it comes from and has no Delete link', row(first))
+        check('Invoice Ninja product photo' not in row(plain) and 'submitdelete' in row(plain), "a photo of your own is as before, even on a product", row(plain))
+        grid = {d['id']: d for d in json.loads(b.post('/wp-admin/admin-ajax.php', {'action': 'query-attachments', 'query[posts_per_page]': '80'})[2])['data']}
+        details = [grid[first], grid[plain]]
+        check(not details[0]['nonces']['delete'] and 'your product &quot;Widget&quot;' in details[0]['compat']['item'] and details[1]['nonces']['delete'] and 'Invoice Ninja' not in details[1]['compat']['item'],
+              'the details in the grid too', [(d['nonces'], d['compat']) for d in details])
+        nonce = re.search(r'name="_wpnonce" value="([^"]+)"', listing).group(1)
+        st, _, stopped = b.get('/wp-admin/upload.php?mode=list&action=delete&_wpnonce=%s&media%%5B%%5D=%d&media%%5B%%5D=%d' % (nonce, plain, first))
+        check(st == 403 and 'Nothing was deleted' in stopped and '2-screen' in stopped and wp_eval("echo get_post_type(%d);" % plain) == 'attachment', 'deleting several explains why, before deleting any', (st, stopped[-600:]))
+
+        # Deleted anyway: both come back, with their names
+        wp_eval("wp_delete_attachment(%d, true); wp_delete_attachment(%d, true);" % (first, second))
+        check([r[2] for r in gallery()] == [False, False], 'deleted')
+        run_jobs('invoiceninja_sideload_gallery')
+        back = gallery()
+        check([r[1] for r in back] == ['2-screen', '1-logo'] and all(r[2] for r in back) and back[0][0] != first, 'downloaded again, with their names', back)
+
+        # Deleted while the plugin wasn't looking (before 2.14): Sync now finds them
+        quietly = "InvoiceNinja\\Catalog\\ProductSync::quietly(fn() => wp_delete_attachment(%d, true));"
+        wp_eval(quietly % back[1][0])
+        run_jobs('invoiceninja_sideload_gallery')
+        check([r[2] for r in gallery()] == [True, False], 'still missing', gallery())
+        r = sync(b)
+        run_jobs('invoiceninja_sideload_gallery')
+        check(r['result']['updated'] == 0 and [(x[1], x[2]) for x in gallery()] == [('2-screen', True), ('1-logo', True)], 'Sync now brings it back', (r, gallery()))
+
+        # The product's own image
+        wp_eval(image)
+        thumb, ours = own()
+        check(thumb > 0 and thumb == ours, 'the own image', (thumb, ours))
+        check(wp_eval("wp_set_current_user(1); echo current_user_can('delete_post', %d) ? 'yes' : 'no';" % thumb) == 'no', "can't be deleted either")
+        count = int(jobs())
+        wp_eval("wp_delete_attachment(%d, true);" % thumb)
+        check(own() == [0, 0] and int(jobs()) == count + 1, 'its download is queued again', (own(), count, jobs()))
+        wp_eval(image)
+        thumb = own()[0]
+        check(thumb > 0, 'and it is back')
+        # An image the admin chose instead is kept
+        wp_eval(("set_post_thumbnail(%s, %d); " % (widget, plain)) + "wp_delete_attachment(%d, true);" % thumb)
+        check(own()[0] == plain and int(jobs()) == count + 1, "an admin's own choice is kept", (own(), jobs()))
+
+        # Deleted in Invoice Ninja: gone here too, and it stays gone
+        gone = [x[0] for x in gallery() if x[1] == '1-logo'][0]
+        option('in_mock_product_extras', extras(both[0]))
+        sync(b)
+        run_jobs('invoiceninja_sideload_gallery')
+        run_jobs('invoiceninja_sideload_gallery')
+        check([x[1] for x in gallery()] == ['2-screen'] and not wp_eval("echo get_post_type(%d);" % gone), 'a photo deleted in Invoice Ninja goes', gallery())
+
+        # A product in the trash lets go of its photos
+        left = gallery()[0][0]
+        can = lambda: wp_eval("wp_set_current_user(1); echo current_user_can('delete_post', %d) ? 'yes' : 'no';" % left)
+        check(can() == 'no', 'locked')
+        wp_eval("InvoiceNinja\\Catalog\\ProductSync::quietly(fn() => wp_trash_post(%s));" % widget)
+        try:
+            check(can() == 'yes', "free once the product is in the trash")
+        finally:
+            wp_eval("InvoiceNinja\\Catalog\\ProductSync::quietly(function () { wp_untrash_post(%s); wp_update_post(array('ID' => %s, 'post_status' => 'publish')); });" % (widget, widget))
+    finally:
+        wp_eval("as_unschedule_all_actions('invoiceninja_sideload_image');")
+        option('in_mock_product_extras', extras())
+        sync(b)
+        run_jobs('invoiceninja_sideload_gallery')
+        wp('option', 'delete', 'in_mock_product_extras', check_ok=False)
+        if plain:
+            wp_eval("wp_delete_attachment(%d, true);" % plain)
+        wp_eval("foreach (array('_invoiceninja_attachment', '_invoiceninja_image_url', '_invoiceninja_image_want') as $k) { delete_post_meta(%s, $k); }" % widget)
+        b.api('POST', '/store/display', {'action': 'legacy'})
+
+
+@test
 def shops_by_category_request_quote_and_product_page_parts():
     """A Products block shows chosen categories in their order, grouped, with descriptions; products
     get a Request quote button; Settings > Store chooses what a product page shows."""

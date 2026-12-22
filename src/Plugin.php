@@ -303,6 +303,7 @@ final class Plugin {
 		);
 		add_action( 'invoiceninja_company_switched', array( $this->products, 'forgetCompany' ) );
 		( new \InvoiceNinja\Catalog\Visibility() )->register();
+		( new \InvoiceNinja\Catalog\MediaLibrary( $this ) )->register();
 		$this->queue->handle( 'invoiceninja_place_order', array( $this->orderService, 'retry' ) );
 		$this->queue->handle( \InvoiceNinja\Commerce\OrderService::SHIPPING_HOOK, fn( array $payload ) => $this->orderService->shippingJob( $payload ) );
 		$this->queue->handle( AbandonedOrders::HOOK, fn() => $this->abandoned->run() );

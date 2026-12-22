@@ -102,6 +102,10 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.14.0 =
+* New: product photos copied from Invoice Ninja are marked "Invoice Ninja product photo" in the media library, and can't be deleted there while a product uses them. Delete them in Invoice Ninja and the copies go too.
+* Fixed: a product photo deleted from the media library never came back. It's now downloaded again; for photos already missing, press Sync now.
+
 = 2.13.0 =
 * New: the "Learn more" popup can show a product's own image last, so it opens on a screenshot instead of the logo (in the Products block and the Quote Request Form).
 * Fixed: a video kept playing after its "Learn more" popup was closed.

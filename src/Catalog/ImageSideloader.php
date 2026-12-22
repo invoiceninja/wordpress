@@ -217,7 +217,7 @@ final class ImageSideloader {
 		// Photos removed in Invoice Ninja (or replaced by a new version).
 		foreach ( $have as $attachment ) {
 			if ( $attachment > 0 && ! in_array( $attachment, $kept, true ) && (int) wp_get_post_parent_id( $attachment ) === $post_id ) {
-				wp_delete_attachment( $attachment, true );
+				ProductSync::quietly( static fn() => wp_delete_attachment( $attachment, true ) );
 			}
 		}
 		update_post_meta( $post_id, ProductSync::GALLERY_META, $rows );
@@ -333,7 +333,7 @@ final class ImageSideloader {
 		$old = (int) get_post_meta( $post_id, '_invoiceninja_attachment', true );
 		if ( $old > 0 && (int) get_post_thumbnail_id( $post_id ) === $old ) {
 			delete_post_thumbnail( $post_id );
-			wp_delete_attachment( $old, true );
+			ProductSync::quietly( static fn() => wp_delete_attachment( $old, true ) );
 		}
 		delete_post_meta( $post_id, '_invoiceninja_attachment' );
 	}
