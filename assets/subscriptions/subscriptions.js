@@ -1,5 +1,5 @@
 /**
- * Invoice Ninja subscriptions: the Pricing Table's billing-period toggle and the return page.
+ * Invoice Ninja subscriptions: the Pricing Table's billing-period toggle and clickable plans, and the return page.
  *
  * Plain JavaScript, no build step. Text is set with textContent, never innerHTML.
  */
@@ -38,6 +38,35 @@
 				setPeriod( table, button.dataset.period );
 			}
 		} );
+	} );
+
+	// ---------- Pricing Table: the whole plan opens its button's link ----------
+
+	// Only for the pointer: the button stays the one link for the keyboard and screen readers.
+	function clickable( plan, action ) {
+		if ( ! action || ! action.querySelector( '.invoiceninja-subscribe' ) ) {
+			return;
+		}
+		plan.classList.add( 'is-clickable' );
+		plan.addEventListener( 'click', ( e ) => {
+			// Selecting some of the text isn't a click on the plan.
+			if ( e.target.closest( 'a, button' ) || ( window.getSelection && ! window.getSelection().isCollapsed ) ) {
+				return;
+			}
+			// The one for the billing period that's showing.
+			const link = Array.from( action.querySelectorAll( '.invoiceninja-subscribe' ) ).find( ( a ) => ! a.closest( '[hidden]' ) );
+			if ( link ) {
+				// Passed on with its keys, so Ctrl or Cmd click still opens a new tab.
+				link.dispatchEvent( new MouseEvent( 'click', { bubbles: true, cancelable: true, view: window, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey } ) );
+			}
+		} );
+	}
+
+	document.querySelectorAll( '[data-invoiceninja-pricing]' ).forEach( ( table ) => {
+		table.querySelectorAll( '.invoiceninja-plan' ).forEach( ( plan ) => clickable( plan, plan ) );
+		// Plans across the top of one table: the head of each column, with its button in the last row.
+		const actions = table.querySelectorAll( '.is-plans tfoot td' );
+		table.querySelectorAll( '.is-plans thead tr > *' ).forEach( ( head, i ) => clickable( head, actions[ i ] ) );
 	} );
 
 	// ---------- Return page ----------

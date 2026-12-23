@@ -212,6 +212,31 @@ def pricing_table_and_subscribe_button_render():
 
 
 @test
+def plans_open_from_anywhere_on_them():
+    """A click anywhere on a plan opens its button's link, in a real browser. Opt-in: BROWSER=1."""
+    import os
+    import subprocess
+    from lib import ROOT
+    if os.environ.get('BROWSER') != '1':
+        return
+    subs_ready()
+    made = []
+    try:
+        for layout in ('table', 'plans'):
+            made.append(page('<!-- wp:invoiceninja/pricing-table %s /-->' % json.dumps({'ids': 'SUBT,SUBM', 'yearly': 'SUBM:SUBY', 'perksLayout': layout, 'planDetails': {
+                'SUBT': {'perks': 'Studio access', 'link': 'https://community.test/signup'},
+                'SUBM': {'name': 'Pro', 'description': 'For regulars.', 'perks': 'Studio access\nFirst pick of every kiln'}}})))
+        cmd = ['docker', 'run', '--rm', '--network', 'container:invoiceninja-dev-wp-loopback-1',
+               '-v', os.path.join(ROOT, 'tests', 'browser') + ':/t:ro', 'mcr.microsoft.com/playwright/python:v1.48.0-jammy',
+               'sh', '-c', 'pip install -q playwright==1.48.0 >/dev/null 2>&1 && python /t/pricing_smoke.py "$0" "$1" "$2"', 'http://localhost:8089', made[0][0], made[1][0]]
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        check(result.returncode == 0 and 'browser smoke ok' in result.stdout, 'plans are clickable in a real browser', (result.stdout[-1500:], result.stderr[-3000:]))
+    finally:
+        for _, pid in made:
+            wp('post', 'delete', pid, '--force')
+
+
+@test
 def hidden_subscriptions_are_left_out_of_the_site():
     b = subs_ready()
     status, r = b.api('POST', '/admin/subscriptions/SUBT', {'hidden': True})

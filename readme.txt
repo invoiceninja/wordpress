@@ -102,6 +102,9 @@ A copy of your site at a new address pauses orders until you allow them, so stag
 
 == Changelog ==
 
+= 2.16.0 =
+* New: Pricing Table: the whole plan is clickable, not just its button.
+
 = 2.15.0 =
 * Improved: a product image that's already in your site's media library is used as it is, instead of a second copy. To replace the copies you have, press Sync now.
 * Improved: the media library shows Invoice Ninja as the author of the photos copied from it. Click it to see them all.
